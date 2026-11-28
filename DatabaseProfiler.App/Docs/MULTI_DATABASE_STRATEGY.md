@@ -1,0 +1,654 @@
+# Multi-Database Support Strategy
+
+## Executive Summary
+
+Database Profiler can be extended to connect to and report on databases beyond SQL Server. The current user interface, report generation, background jobs, relationship model, ERD generation, and ZIP export workflow are useful foundations for a multi-database product. However, database connectivity, metadata discovery, table profiling, object-script retrieval, and DDL generation are currently tied directly to SQL Server and T-SQL.
+
+The recommended approach is to evolve the application in stages rather than replace it with a generic data tool. First, isolate SQL Server behind provider interfaces while preserving existing behavior. Then add a second provider to prove the architecture. PostgreSQL is the recommended first non-SQL Server provider because it is widely used, has a mature .NET driver, and exercises important differences in schemas, catalogs, types, quoting, and SQL dialects. Oracle can follow once the provider boundary and type system are proven.
+
+The goal is not to force every database engine to offer identical features. Instead, the application should expose a common set of core features and explicitly advertise optional capabilities per provider.
+
+## Strategic Goals
+
+1. Preserve all current SQL Server behavior while introducing provider abstraction.
+2. Support schema browsing, column browsing, relationship discovery, profiling, and Excel reporting through common domain models.
+3. Isolate provider-specific SQL, connection-string construction, identifiers, type mapping, and authentication.
+4. Make unsupported operations visible rather than silently producing incomplete results.
+5. Add providers incrementally without requiring changes throughout the Razor Pages and reporting layers.
+6. Keep database credentials in secure storage appropriate for the deployment model.
+7. Provide deterministic tests for providers without requiring a live database for every test run.
+
+## Non-Goals for the First Release
+
+- Replacing Razor Pages or the current user interface.
+- Building a universal SQL parser or cross-database DDL translator.
+- Guaranteeing that every provider supports every SQL Server feature.
+- Automatically translating arbitrary stored procedures, functions, or triggers between dialects.
+- Making deployment of optional database-specific stored procedures mandatory.
+- Supporting every ODBC or JDBC-compatible database through an untested generic connector.
+
+## Current Coupling to SQL Server
+
+The following areas need to be separated from SQL Server-specific implementation details:
+
+- `ConnectionSessionModel.BuildConnectionString()` uses `SqlConnectionStringBuilder`.
+- `SchemaDiscoveryService` creates `SqlConnection` instances directly and queries SQL Server `sys.*` catalog views.
+- `TableProfilingService` creates `SqlConnection` instances directly, generates SQL Server-specific profiling queries, and can invoke `dbo.usp_ProfileTable`.
+- Database enumeration uses `sys.databases`.
+- Table, column, constraint, index, function, stored procedure, and user-defined-type discovery depend on SQL Server system objects.
+- Script retrieval and table DDL generation assume T-SQL and SQL Server type names.
+- Relationship inference assumes SQL Server identifiers and metadata behavior.
+- The connection UI exposes SQL Server authentication concepts.
+- The project directly references `Microsoft.Data.SqlClient` in `DatabaseProfiler.App.csproj`.
+
+The existing domain and presentation models are a good starting point, but they should be reviewed for hidden SQL Server assumptions. For example, a model field named `DatabaseName` may represent an Oracle service/schema combination differently from a PostgreSQL database plus schema.
+
+## Target Architecture
+
+### 1. Provider-neutral connection context
+
+Introduce a connection model that stores:
+
+- Provider type
+- Server or host
+- Port
+- Database or service name
+- Schema name, where applicable
+- Authentication type
+- User name
+- Credential reference or password
+- Provider-specific settings
+- TLS and certificate settings
+- Timeout values
+
+Do not expose a provider's raw connection string as the application's primary model. Each provider should validate options and build its own connection string using the provider's official builder.
+
+### 2. Provider contract
+
+A core provider interface should own database-specific work. A practical initial shape is:
+
+- `CanConnectAsync`
+- `ListDatabasesAsync`
+- `ListSchemasAsync`
+- `DiscoverTablesAsync`
+- `DiscoverColumnsAsync`
+- `DiscoverRelationshipsAsync`
+- `DiscoverViewsAsync`
+- `DiscoverRoutinesAsync`
+- `GetObjectScriptAsync`
+- `ProfileTableAsync`
+
+Interfaces can be split into smaller focused contracts where a provider supports only part of the product. For example, a `IDatabaseMetadataProvider` and `ITableProfilingProvider` are easier to evolve than a single large interface.
+
+### 3. Provider capabilities
+
+Each provider should declare capabilities used by both the backend and UI. Suggested capabilities include:
+
+- Multiple databases
+- Schemas
+- Views
+- Stored procedures
+- Functions
+- Packages
+- User-defined types
+- Native DDL retrieval
+- Explicit foreign keys
+- Relationship suggestions
+- Data profiling
+- Frequency analysis
+- TLS configuration
+- Integrated authentication
+- Read-only connection validation
+
+Pages should hide, disable, or explain unsupported operations based on capabilities. The backend must still enforce capability checks; UI filtering alone is not sufficient.
+
+### 4. Provider-neutral metadata models
+
+Continue using application-owned models for tables, columns, relationships, profiles, and reports. Extend them with provider-neutral information such as:
+
+- Provider type
+- Native type name
+- Normalized logical type category
+- Precision, scale, and length
+- Database or service qualifier
+- Schema qualifier
+- Identifier case behavior
+- Nullable, identity/auto-increment, computed/generated, and default-value metadata
+
+Keep SQL Server-only metadata in a provider-specific extension or normalize it before returning it to the application layer.
+
+### 5. Type normalization
+
+Define stable logical type categories for cross-provider UI and reporting, for example:
+
+- Text
+- Character
+- Integer
+- Decimal
+- Floating point
+- Boolean
+- Date
+- Time
+- Date/time
+- Binary
+- JSON/XML
+- Identifier/UUID
+- Geometry/spatial
+- Other
+
+Each provider must map its native types to the logical model. Reports should show both the normalized category and native type definition where useful.
+
+### 6. Quoting and SQL dialect isolation
+
+No Razor Page, report service, or common model should construct provider-specific SQL. Put the following in provider implementations or helpers:
+
+- Identifier quoting
+- Parameter placeholders
+- Limit and offset syntax
+- Schema/object qualification
+- Catalog queries
+- Date, time, numeric, and string handling
+- Metadata privilege requirements
+- Data profiling queries
+
+When generating scripts, distinguish between:
+
+- Native DDL returned by the provider/database
+- Reconstructed DDL created from metadata
+- Provider-specific export files or syntax
+
+Never label reconstructed DDL as guaranteed lossless.
+
+### 7. Dependency injection and provider factory
+
+Replace direct service registration of the concrete SQL Server implementations with provider registration through dependency injection. A provider factory should resolve an implementation from the selected provider type and then provide it to orchestrating services.
+
+The application layer should depend on interfaces. `Microsoft.Data.SqlClient` usage should remain inside the SQL Server provider implementation, with equivalent provider packages isolated in their own implementations.
+
+## Connector Strategy
+
+Use official or widely adopted managed ADO.NET connectors whenever possible. Add a connector as a NuGet dependency only when its provider implementation is added; do not install every package into the main application preemptively.
+
+### Where to obtain connectors
+
+The following locations were verified on 28 November 2026. Package links, rather than versions embedded in this document, should be treated as the source of truth because connector releases change independently of this application.
+
+| Database | Recommended connector | Where to get it | Install command | Notes |
+| --- | --- | --- | --- | --- |
+| SQL Server / Azure SQL | `Microsoft.Data.SqlClient` | [NuGet](https://www.nuget.org/packages/Microsoft.Data.SqlClient) · [Microsoft documentation](https://learn.microsoft.com/dotnet/api/microsoft.data.sqlclient) | `dotnet add package Microsoft.Data.SqlClient` | Already used by this project. It is Microsoft's current SQL Server and Azure SQL provider; keep it rather than returning to legacy `System.Data.SqlClient`. |
+| PostgreSQL | `Npgsql` | [NuGet](https://www.nuget.org/packages/Npgsql) · [Npgsql website](https://www.npgsql.org/) | `dotnet add package Npgsql` | Recommended first new connector. It is managed, asynchronous, cross-platform, and exposes broad PostgreSQL type support. |
+| Oracle Database | `Oracle.ManagedDataAccess.Core` | [NuGet](https://www.nuget.org/packages/Oracle.ManagedDataAccess.Core) · [Oracle installation guide](https://docs.oracle.com/en/database/oracle/oracle-database/23/odpnt/InstallODPCore.html) | `dotnet add package Oracle.ManagedDataAccess.Core` | Oracle's fully managed ODP.NET Core provider. Oracle documents NuGet as the cross-platform installation path. Do not use the legacy .NET Framework-only `Oracle.ManagedDataAccess` package in this application. |
+| MySQL | `MySqlConnector` | [NuGet](https://www.nuget.org/packages/MySqlConnector) · [Connector website](https://mysqlconnector.net/) | `dotnet add package MySqlConnector` | Primary recommendation for MySQL-family databases because of its .NET-focused asynchronous ADO.NET API. It also supports MariaDB and several MySQL-compatible cloud databases. |
+| MySQL, Oracle vendor alternative | `MySql.Data` | [NuGet](https://www.nuget.org/packages/MySql.Data/) | `dotnet add package MySql.Data` | Oracle's official MySQL Connector/NET. Evaluate rather than combine with `MySqlConnector`; the two packages expose overlapping connection types and should have one explicit winner for the product. |
+| MariaDB | `MySqlConnector` | [NuGet](https://www.nuget.org/packages/MySqlConnector) · [Supported servers](https://mysqlconnector.net/) | `dotnet add package MySqlConnector` | Uses the MySQL wire protocol. Test MariaDB-specific catalog, DDL, generated-column, and routine behavior separately rather than assuming it is identical to MySQL. |
+| SQLite | `Microsoft.Data.Sqlite` | [NuGet](https://www.nuget.org/packages/Microsoft.Data.Sqlite) · [Microsoft documentation](https://learn.microsoft.com/dotnet/standard/data/sqlite/) | `dotnet add package Microsoft.Data.Sqlite` | Useful for local development, demonstrations, and contract testing. It does not represent server-database schemas well enough to be the only test provider. |
+| IBM Db2 | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) | `dotnet add package Net.IBM.Data.Db2` | Secondary, vendor-specific option. Some IBM packages are platform-specific, and current licensing and Db2 Connect requirements must be reviewed before adoption. |
+| SAP HANA | SAP HANA ADO.NET provider included with the SAP HANA client | [SAP HANA .NET provider documentation](https://help.sap.com/docs/HANA_CLOUD_DATABASE/f1b440ded6144a54ada97ff95dac7adf/bd3548f9c00845849fe4d883148974d1.html) | Install/select the .NET Core provider through the SAP HANA client installation | A native-client dependency differs from NuGet-only providers and must be packaged and verified for each deployment platform. |
+| Snowflake | `Snowflake.Data` | [NuGet](https://www.nuget.org/packages/Snowflake.Data/) | `dotnet add package Snowflake.Data` | Potential future data-warehouse provider, not a direct substitute for relational schema profiling until warehouse-specific semantics are designed. |
+| ODBC-compatible databases | `System.Data.Odbc` plus the database's native ODBC driver | [NuGet](https://www.nuget.org/packages/System.Data.Odbc/) | `dotnet add package System.Data.Odbc` | Fallback only. Installing the NuGet package is not enough: a matching 64-bit ODBC driver and configuration must exist on every deployment host. ODBC still requires database-specific discovery SQL. |
+
+### Installing a connector in Visual Studio
+
+For this solution, the preferred workflow is:
+
+1. Right-click `DatabaseProfiler.App` in Solution Explorer.
+2. Select **Manage NuGet Packages**.
+3. Search for the exact package name above.
+4. Confirm the package owner, framework compatibility, release status, and dependencies.
+5. Install the selected package into the provider project that contains the connector-specific implementation.
+
+The equivalent .NET CLI commands are shown in the table. Commands should be run from `DatabaseProfiler.App` or with an explicit `--project` path. Do not specify a package version from this strategy document; select and record a reviewed version in the project file or central package-management file.
+
+### ADO.NET packages versus EF Core packages
+
+Entity Framework Core is not required for this architecture. Packages with names such as `Npgsql.EntityFrameworkCore.PostgreSQL` provide ORM integration on top of a lower-level connector. Database Profiler should generally reference the ADO.NET package shown in the table so that provider code can execute catalog and profiling queries directly through `DbConnection`, `DbCommand`, and `DbDataReader`.
+
+The main provider classes should use ADO.NET's common abstractions where practical, while connection-string builders, parameters, exception translation, and specialized features remain inside the database-specific provider implementation.
+
+### Connector selection checklist
+
+Connector availability is necessary but not sufficient. Most implementation work remains in catalog discovery, SQL generation, privilege requirements, metadata normalization, and testing against real database versions.
+
+Before selecting a connector version, review its:
+
+- Compatibility with the application's `net10.0` target
+- License and redistribution terms
+- Package owner and supply-chain provenance
+- Maintenance, vulnerability, and security status
+- Supported target database versions
+- Native dependency and deployment-platform requirements
+- TLS and certificate-validation support
+- Authentication modes, including cloud identity where relevant
+- Async and cancellation behavior
+- Connection pooling and timeout behavior
+- Vendor and community support
+- Available bulk/read APIs if high-volume profiling becomes necessary
+
+Package versions should be tested with the actual database versions declared in the support matrix. A connector version that restores successfully is not enough to qualify a provider.
+
+## Suggested Provider Order
+
+### 1. SQL Server provider extraction
+
+Keep SQL Server as the reference implementation, but move it behind interfaces. This establishes the compatibility baseline and reveals SQL Server assumptions in common services.
+
+### 2. PostgreSQL
+
+Recommended first new provider because it provides meaningful architectural proof without Oracle's more specialized connection and schema/service vocabulary. It should support:
+
+- Database connection and schema selection
+- Tables, views, columns, constraints, and foreign keys
+- Common data type mapping
+- Column profiling
+- Explicit relationship reports
+- Basic table DDL export where safe
+
+### 3. Oracle Database
+
+Implement after the connection and schema model has been proven. Oracle should support:
+
+- Host, port, service name, and authentication options
+- Schema/user-oriented metadata discovery
+- `ALL_*` and/or `USER_*` catalog views selected according to permissions
+- Oracle-specific data types and generated/identity columns
+- Oracle constraint and relationship discovery
+- Profiling with provider-specific SQL
+
+Oracle DDL export and package/procedure support should be scheduled separately from basic browsing and reporting if they substantially increase scope.
+
+### 4. MySQL and MariaDB
+
+These databases can share much of a MySQL-family implementation but should retain separate provider identities or capability profiles if version-specific behavior matters.
+
+### 5. SQLite
+
+SQLite is strategically useful as a lightweight provider for development and automated integration tests. Its operational model differs from server databases, so it should not drive server-oriented abstractions by itself.
+
+## Phased Delivery Plan
+
+### Phase 0: Baseline and acceptance criteria
+
+- Record current SQL Server workflows and expected outputs.
+- Add provider-selection terminology to the product vocabulary.
+- Identify the metadata and profiling permissions currently required.
+- Add representative integration fixtures for SQL Server metadata and profiling.
+- Define acceptance tests for connection, discovery, profiling, relationship reports, and exports.
+- Record performance baselines for representative table sizes.
+
+Exit criteria: the current SQL Server behavior is repeatable and protected by tests before refactoring.
+
+### Phase 1: Extract the SQL Server provider
+
+- Introduce provider-neutral interfaces and capability descriptors.
+- Move connection-string construction out of the session model.
+- Move direct `SqlConnection` and `SqlCommand` usage into SQL Server provider classes.
+- Move SQL Server catalog queries and T-SQL generation into provider components.
+- Keep SQL Server as the default provider.
+- Preserve existing pages, report formats, and routes.
+- Add unit tests around identifier escaping, metadata mapping, and capability selection.
+
+Exit criteria: all existing SQL Server tests and workflows pass without Razor Pages depending on `Microsoft.Data.SqlClient` types.
+
+### Phase 2: Provider-aware connection UX and security
+
+- Add database provider selection to the connection page.
+- Render fields based on provider capabilities.
+- Validate required provider settings before attempting a connection.
+- Add provider-specific error translation and troubleshooting messages.
+- Define a credential-retention strategy for the deployment environment.
+- Ensure secrets are not written to logs, exported manifests, reports, or diagnostics.
+- Include provider, host, database/schema, and connection failure category in safe diagnostics where appropriate.
+
+Exit criteria: a provider can be selected and validated through one consistent connection workflow without exposing credentials.
+
+### Phase 3: Common metadata and reporting
+
+- Normalize table, column, relationship, type, and routine metadata.
+- Update reports to use normalized fields plus native metadata.
+- Preserve provider details in generated Excel and ERD metadata where useful.
+- Make capability-driven UI decisions for unsupported object classes and exports.
+- Verify existing SQL Server report layouts remain stable or intentionally versioned.
+
+Exit criteria: reporting services contain no provider-specific SQL and operate on common models.
+
+### Phase 4: PostgreSQL proof provider
+
+- Add the Npgsql dependency and PostgreSQL provider implementation.
+- Support connection, database/schema enumeration, table and column discovery, relationship discovery, and basic profiling.
+- Add provider-specific mapping for PostgreSQL data types, arrays, JSON, UUID, generated columns, and sequences/identity behavior.
+- Test quoted identifiers, mixed-case identifiers, schemas, nullability, defaults, and large tables.
+- Add integration tests using a controlled PostgreSQL test instance or container in CI.
+
+Exit criteria: a user can connect to PostgreSQL, browse schema information, profile selected tables, and generate the supported reports without changing common services.
+
+### Phase 5: Oracle provider
+
+- Add and isolate the Oracle managed connector.
+- Define service-name, SID, and schema connection options only if all are intentionally supported.
+- Discover accessible tables and metadata through Oracle dictionary views compatible with the intended privilege model.
+- Map Oracle native and vendor types, including date/time, number, character, LOB, JSON, and object-type scenarios as scoped.
+- Implement provider-specific sampling and profiling behavior.
+- Add integration tests with a supported Oracle version and least-privilege test account.
+
+Exit criteria: supported Oracle workflows meet the same product-level contract as SQL Server and PostgreSQL.
+
+### Phase 6: Additional providers and hardening
+
+- Add MySQL/MariaDB if product demand justifies the maintenance burden.
+- Add SQLite for local demonstrations and lightweight tests if useful.
+- Evaluate ODBC only for explicitly requested database products and versions.
+- Add provider conformance reports and a support matrix.
+- Conduct performance, cancellation, permission, connection-failure, and security hardening across providers.
+
+Exit criteria: each supported provider has a documented support matrix, tested versions, required privileges, known limitations, and operational guidance.
+
+## Feature Prioritization
+
+Use feature tiers so support does not stall behind one difficult capability.
+
+### Tier 1: Core reporting foundation
+
+- Connect and validate
+- Discover accessible schemas, tables, and columns
+- Enumerate row counts where available
+- Discover explicit relationships
+- Profile common data types
+- Generate table and relationship Excel reports
+
+### Tier 2: Expanded exploration
+
+- Views
+- Basic routines
+- Object scripts
+- Table DDL reconstruction or native DDL retrieval
+- Value-frequency analysis
+- Suggested relationships
+- ERD generation
+
+### Tier 3: Provider-specific features
+
+- Database packages and custom types
+- Advanced partition and statistics metadata
+- Specialized spatial or vendor data types
+- Native optimized profiling procedures
+- Full procedural object scripting
+- Cross-schema deployment exports
+
+A provider can be released at Tier 1 while Tier 2 and Tier 3 remain documented as unsupported.
+
+## Testing Strategy
+
+### Unit tests
+
+- Connection option validation
+- Connection-string construction without secret leakage
+- Identifier quoting
+- Type normalization
+- Capability-based feature selection
+- Metadata mapping
+- Relationship inference
+- DDL generation for representative objects
+
+### Provider contract tests
+
+Define a shared test suite run against each provider implementation. Each provider runs all applicable tests and explicitly skips only tests excluded by its declared capabilities.
+
+### Integration tests
+
+Use controlled SQL Server, PostgreSQL, Oracle, and any later provider test instances. Include:
+
+- Multiple schemas
+- Mixed-case and quoted identifiers
+- Keys and indexes
+- Views and routines
+- All major supported data type categories
+- Empty and large tables
+- Nullable/default/generated columns
+- Restricted-permission users
+- TLS and invalid-certificate scenarios where supported
+
+### Report and golden-file tests
+
+Verify stable semantic results rather than brittle binary workbook bytes. Check workbook sheet names, row values, hyperlinks, relationship content, ERD content, and script package manifests.
+
+### Performance tests
+
+Measure discovery and profiling on representative tables. Require cancellation, query timeouts, and bounded memory usage. Do not make metadata queries or value-frequency analysis unbounded by default.
+
+## Security and Operational Considerations
+
+- Use parameterized provider APIs for all values.
+- Quote identifiers according to each provider's grammar.
+- Reject unsupported or malformed provider options early.
+- Require explicit opt-in for untrusted TLS certificates.
+- Prefer least-privilege, read-only profiling accounts.
+- Never deploy optional profiling procedures automatically.
+- Define query timeouts and concurrency limits per provider.
+- Protect credentials in session state and logs; plan an external secret store if the application moves beyond local use.
+- Provide clear privilege documentation for metadata, profiling, and optional script retrieval.
+- Account for data residency and sensitive sample values in frequency distributions and reports.
+
+## Performance Strategy
+
+Database profiling can become expensive. Apply these safeguards consistently:
+
+- Per-query and per-job cancellation
+- Configurable command timeouts
+- Provider-specific concurrency and batch limits
+- Optional sampling for very large tables
+- Metadata-only mode for discovery
+- Explicit opt-in for value-frequency analysis
+- Streaming readers where possible
+- Guardrails for high-cardinality or large-text columns
+- Observable query duration and row/column counts without logging values
+
+SQL Server's optional optimized stored procedure should remain a SQL Server capability. Other providers may later get their own optimized profiling mechanism, but the common API should not assume it exists.
+
+## Support and Compatibility Matrix
+
+Before releasing a provider, document:
+
+- Database engine and tested versions
+- Connector package and version
+- Supported authentication modes
+- Supported TLS modes
+- Required privileges
+- Supported discovery features
+- Supported profiling/statistical operations
+- Supported report types
+- DDL/script limitations
+- Identifier and schema rules
+- Known differences from SQL Server
+- Maximum tested scale
+
+Do not claim general provider support only because a connector can open a socket. Support should be defined by tested application features.
+
+## Risks and Mitigations
+
+| Risk | Mitigation |
+| --- | --- |
+| SQL Server assumptions remain in common models or pages | Extract SQL Server first and enforce provider-neutral references through interfaces and tests |
+| Providers differ too much for one interface | Use focused interfaces and declared capabilities rather than a monolithic provider contract |
+| Connector availability changes or has licensing concerns | Review licensing, maintenance, and .NET support before adoption; isolate dependencies behind providers |
+| DDL cannot be reproduced reliably | Distinguish native DDL, reconstructed DDL, and unsupported export; do not promise round-trip fidelity |
+| Profiling becomes expensive or unsafe | Add timeouts, cancellation, sampling, concurrency limits, and explicit frequency-analysis controls |
+| Permissions vary significantly | Support least-privilege discovery where possible and publish provider-specific permission requirements |
+| Provider-specific errors reach the UI inconsistently | Add a common operational error model while retaining safe diagnostic details |
+| Credentials are exposed in diagnostics or session persistence | Centralize secret handling and add tests that scan logs and outputs for credential leakage |
+
+## Proposed Milestone Deliverables
+
+1. A provider capability and terminology design document.
+2. SQL Server provider extracted behind interfaces with baseline regression tests.
+3. Provider-aware connection model and UI.
+4. Provider-neutral metadata/reporting pipeline.
+5. PostgreSQL Tier 1 release.
+6. Oracle Tier 1 spike and permission catalog.
+7. Oracle Tier 1 release if the spike meets product constraints.
+8. Public provider support matrix and operator guide.
+
+## Decision Gates
+
+### Gate 1: Abstraction proof
+
+Proceed only after SQL Server is operating through the proposed interfaces without behavior regression.
+
+### Gate 2: PostgreSQL proof
+
+Proceed to Oracle only after PostgreSQL demonstrates that the common metadata, profiling, reporting, and connection workflows do not require database-specific branches in Razor Pages or report services.
+
+### Gate 3: Oracle feasibility
+
+Confirm supported Oracle deployment modes, authentication, connector licensing, required privileges, dictionary views, tested versions, and whether package/routine scripting is part of the first release.
+
+### Gate 4: Expansion
+
+Add another provider only when there is a documented business need and a named support owner. Each provider adds testing, documentation, security review, and long-term maintenance obligations.
+
+## Recommended Immediate Next Steps
+
+1. Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, and T-SQL generation.
+2. Review all view models for hidden SQL Server terminology.
+3. Write provider-neutral behavior tests for the current SQL Server workflows.
+4. Design focused provider interfaces and capability flags.
+5. Refactor connection-string creation and provider resolution first.
+6. Move one narrow workflow, such as table/column discovery, behind the provider boundary.
+7. Add PostgreSQL table and column discovery after the first SQL Server workflow has been successfully isolated.
+
+## Appendix A: Delivery Control Notes
+
+This appendix defines concise planning controls to keep multi-database delivery predictable and auditable across phases.
+
+### A1. Per-provider capability matrix (living artifact)
+
+Maintain a matrix per provider and keep it current in source control. Use these statuses:
+
+- Supported
+- Partially supported
+- Not supported
+- Planned
+
+Track at least these capabilities:
+
+- Connect and validate
+- List databases or services
+- List schemas
+- Table and column discovery
+- Relationship discovery (explicit)
+- Relationship suggestions
+- Table profiling (core stats)
+- Frequency analysis
+- View discovery
+- Routine discovery (procedures/functions/packages)
+- Object script retrieval
+- Table DDL export
+- ERD export
+- Excel table report
+- Excel relationship report
+
+### A2. Definition of done by provider
+
+A provider is release-ready only when all required checks pass:
+
+1. Contract tests pass for all declared capabilities.
+2. Integration tests pass against declared database versions.
+3. Performance baseline captured (discovery and profiling).
+4. Security checks completed (secrets, TLS behavior, least privilege).
+5. Capability matrix and support matrix updated.
+6. Known limitations and workarounds documented.
+7. No regression in existing SQL Server workflows.
+
+### A3. Known limitations log
+
+Maintain a provider-specific limitations table with:
+
+- Limitation ID
+- Provider
+- Affected feature
+- Impact (User-facing behavior)
+- Workaround
+- Severity
+- Planned phase/fix target
+- Owner
+- Last review date
+
+Do not ship hidden gaps. Any unsupported behavior must either be disabled in the UI with explanation or fail fast with a clear message.
+
+### A4. Version and tested-environment matrix
+
+Record and keep current for each provider:
+
+- Database engine and exact tested versions
+- Connector package and exact version
+- .NET SDK/runtime used for testing
+- OS/platform used for validation
+- Authentication modes tested
+- TLS modes tested
+- Required privileges validated
+
+Treat this matrix as a release artifact, not optional notes.
+
+### A5. Phase risk and rollback notes
+
+For each phase, document:
+
+- Primary risks
+- Triggers/indicators of failure
+- Rollback approach
+- Data or configuration migrations involved
+- Owner and decision gate
+
+Rollback should prefer feature flags or provider-level disablement over emergency code removal.
+
+### A6. Limited Access Validation Plan
+
+If maintainers cannot directly access all target database engines, use a staged validation model that still produces trustworthy release evidence.
+
+#### A6.1 Validation tiers
+
+- Tier 1 (Maintainer-owned): SQL Server baseline plus one additional provider (recommended: PostgreSQL).
+- Tier 2 (Team-partner-owned): Oracle/MySQL/MariaDB/other providers validated by internal partner teams who already operate those platforms.
+- Tier 3 (Deferred): Providers with no current owner remain "planned" and are not treated as production-ready.
+
+#### A6.2 Minimum evidence package per provider
+
+A provider should not move to "supported" without all of the following:
+
+1. Completed capability matrix row set.
+2. Tested-environment entry (database version, connector version, OS, auth mode, TLS mode).
+3. Contract test results for declared capabilities.
+4. Integration run evidence for discovery, profiling, and report generation.
+5. Known limitations and explicit unsupported features.
+6. Named technical owner and review date.
+
+#### A6.3 Team pilot workflow
+
+1. Select one partner team with an existing environment for the target database.
+2. Provide a scripted pilot checklist (connect, browse objects, profile table, generate reports, validate exports).
+3. Run the checklist using least-privilege credentials.
+4. Capture defects and limitations in the limitations log and capability matrix.
+5. Triage into: block release, release with limitation, or backlog.
+6. Re-run the pilot checklist after fixes before marking the provider as supported.
+
+#### A6.4 Release gating with limited direct access
+
+- No provider is "supported" based only on successful package restore or local compilation.
+- If evidence is partial, mark the provider "preview" or "partner-validated" with explicit scope.
+- The support matrix must clearly distinguish maintainer-validated vs partner-validated coverage.
+- A provider without a named owner or recent validation date should be automatically downgraded to non-supported status.
+
+#### A6.5 Practical first sequence
+
+1. Complete SQL Server provider extraction and regression baseline.
+2. Deliver PostgreSQL Tier 1 end-to-end from maintainer-owned testing.
+3. Run Oracle and MySQL pilot validations with partner teams.
+4. Promote each provider only after the evidence package is complete.
+
+This approach allows progress without waiting for full database-lab access while preserving reliability and transparency.
+
+## Conclusion
+
+Multi-database support is practical and can significantly broaden the usefulness of Database Profiler. 
+The key is to treat database connectivity, metadata discovery, type mapping, profiling SQL, and DDL generation
+as provider-specific capabilities while retaining the existing UI, common models, reports, and orchestration. 
+A staged SQL Server-to-PostgreSQL-to-Oracle path provides the best balance between proving the architecture and limiting operational risk.
