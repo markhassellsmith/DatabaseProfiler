@@ -480,25 +480,25 @@ public sealed class TableReportService
                 "Null %",
                 "Distinct",
                 "Distinct %",
+                // Numeric Stats
+                "Min",
+                "Average",
+                "Max",
+                "Std dev",
                 // Frequency
                 "Most frequent",
                 "Freq Count",
                 "Freq %",
-                // Numeric Stats
-                "Min",
-                "Max",
-                "Average",
-                "Std dev",
                 // Character Stats
-                "Min Len",
-                "Max Len",
-                "Avg Len",
-                "Empty",
-                "Whitespace",
+                "Min Length",
+                "Max Length",
+                "Average Length",
+                "Empty Strings",
+                "Whitespace Only",
                 // Date Stats
                 "Min Date",
                 "Max Date",
-                "Date Range",
+                "Date Range (days)",
                 // Metadata
                 "Note");
         }
@@ -553,15 +553,15 @@ public sealed class TableReportService
                     column.NullPercent,
                     column.CountDistinct,
                     column.DistinctPercent,
+                    // Numeric Stats
+                    column.MinValue,
+                    column.AverageValue,
+                    column.MaxValue,
+                    column.StandardDeviation,
                     // Frequency
                     column.MostFrequentValue,
                     column.MostFrequentCount,
                     column.MostFrequentPercent,
-                    // Numeric Stats
-                    column.MinValue,
-                    column.MaxValue,
-                    column.AverageValue,
-                    column.StandardDeviation,
                     // Character Stats
                     column.MinLength?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     column.MaxLengthObserved?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,

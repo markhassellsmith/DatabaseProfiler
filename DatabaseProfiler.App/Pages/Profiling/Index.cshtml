@@ -115,6 +115,7 @@
                             </a>
                         </th>
                         <th>Data Type</th>
+                        <th data-bs-toggle="tooltip" title="Number of rows profiled">Rows Profiled</th>
                         <th data-bs-toggle="tooltip" title="Number of null values">Null Count</th>
                         <th data-bs-toggle="tooltip" title="Percentage of null values">Null %</th>
                         <th data-bs-toggle="tooltip" title="Distinct non-null values">Distinct</th>
@@ -135,7 +136,8 @@
                         var hasExtendedProfile = !string.IsNullOrWhiteSpace(column.MinValue) ||
                                                  !string.IsNullOrWhiteSpace(column.AverageValue) ||
                                                  column.MinLength.HasValue ||
-                                                 column.MinDateValue.HasValue;
+                                                 column.MinDateValue.HasValue ||
+                                                 !string.IsNullOrWhiteSpace(column.ProfileNote);
                         // Check if column name suggests it's an ID field
                         var isIdColumn = column.Name.EndsWith("ID", StringComparison.OrdinalIgnoreCase) ||
                                         column.Name.EndsWith("_ID", StringComparison.OrdinalIgnoreCase) ||
@@ -161,6 +163,7 @@
                             <td>@column.Ordinal</td>
                             <td>@column.Name</td>
                             <td>@column.DataType</td>
+                            <td>@(column.RowsProfiled.HasValue ? column.RowsProfiled.Value.ToString() : string.Empty)</td>
                             <td>@column.NullCount</td>
                             <td>@column.NullPercent</td>
                             <td>@column.CountDistinct</td>
@@ -175,7 +178,7 @@
                         @if (hasExtendedProfile)
                         {
                             <tr>
-                                <td colspan="14" class="p-0 border-0">
+                                <td colspan="15" class="p-0 border-0">
                                     <div id="@detailId" class="collapse">
                                         <div class="card card-body extended-column-info-panel m-2">
                                             <h6 class="mb-2">Extended Profile Statistics</h6>
@@ -231,11 +234,11 @@
                                                                     {
                                                                         <div class="col-md-3"><strong>Avg Length:</strong> @column.AverageLength.Value.ToString("0.##")</div>
                                                                     }
-                                                                    @if (column.EmptyStringCount.HasValue && column.EmptyStringCount.Value > 0)
+                                                                    @if (column.EmptyStringCount.HasValue)
                                                                     {
                                                                         <div class="col-md-3"><strong>Empty Strings:</strong> @column.EmptyStringCount</div>
                                                                     }
-                                                                    @if (column.WhitespaceOnlyCount.HasValue && column.WhitespaceOnlyCount.Value > 0)
+                                                                    @if (column.WhitespaceOnlyCount.HasValue)
                                                                     {
                                                                         <div class="col-md-3"><strong>Whitespace Only:</strong> @column.WhitespaceOnlyCount</div>
                                                                     }
@@ -263,7 +266,7 @@
                                                                     }
                                                                     @if (column.DateRangeDays.HasValue)
                                                                     {
-                                                                        <div class="col-md-4"><strong>Range (days):</strong> @column.DateRangeDays</div>
+                                                                        <div class="col-md-4"><strong>Date Range (days):</strong> @column.DateRangeDays</div>
                                                                     }
                                                                 </div>
                                                             </div>
