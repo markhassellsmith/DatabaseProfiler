@@ -110,26 +110,24 @@ public sealed class ErdGenerationService
             sb.AppendLine($"-- Table: {table.DisplayName}");
             sb.AppendLine($"-- Rows: {table.RowCount:N0} | Columns: {table.ColumnCount}");
             sb.AppendLine("-- ========================================================================");
-            sb.AppendLine($"CREATE TABLE [{table.SchemaName}].[{table.Name}] (");
+            sb.AppendLine($"CREATE TABLE {QuoteQualifiedIdentifier(connection.ProviderType, table.SchemaName, table.Name)} (");
 
+            var pkColumns = columns.Where(c => c.IsPrimaryKey).ToList();
             for (int i = 0; i < columns.Count; i++)
             {
                 var column = columns[i];
-                var comma = i < columns.Count - 1 ? "," : "";
-
-                // Build column definition
+                var comma = i < columns.Count - 1 || pkColumns.Count > 0 ? "," : "";
+                var dataType = FormatColumnDataType(connection.ProviderType, column);
                 var nullability = column.IsNullable ? "NULL" : "NOT NULL";
-                var identity = column.IsIdentity ? $" IDENTITY({column.IdentitySeed},{column.IdentityIncrement})" : "";
+                var identity = FormatIdentity(connection.ProviderType, column);
 
-                sb.AppendLine($"    [{column.Name}] {column.DataType} {nullability}{identity}{comma}");
+                sb.AppendLine($"    {QuoteIdentifier(connection.ProviderType, column.Name)} {dataType} {nullability}{identity}{comma}");
             }
 
-            // Add PRIMARY KEY constraint if exists
-            var pkColumns = columns.Where(c => c.IsPrimaryKey).ToList();
             if (pkColumns.Count > 0)
             {
-                var pkColumnNames = string.Join(", ", pkColumns.Select(c => $"[{c.Name}]"));
-                sb.AppendLine($"    CONSTRAINT [PK_{table.Name}] PRIMARY KEY ({pkColumnNames})");
+                var pkColumnNames = string.Join(", ", pkColumns.Select(c => QuoteIdentifier(connection.ProviderType, c.Name)));
+                sb.AppendLine($"    CONSTRAINT {QuoteIdentifier(connection.ProviderType, $"PK_{table.Name}")} PRIMARY KEY ({pkColumnNames})");
             }
 
             sb.AppendLine(");");
@@ -151,10 +149,10 @@ public sealed class ErdGenerationService
                     : $"FK_{fk.ChildTable}_{fk.ParentTable}";
 
                 sb.AppendLine($"-- {fk.RelationshipDisplay} ({fk.Cardinality})");
-                sb.AppendLine($"ALTER TABLE [{fk.ChildSchema}].[{fk.ChildTable}]");
-                sb.AppendLine($"    ADD CONSTRAINT [{constraintName}]");
-                sb.AppendLine($"    FOREIGN KEY ([{fk.ChildColumn}])");
-                sb.AppendLine($"    REFERENCES [{fk.ParentSchema}].[{fk.ParentTable}] ([{fk.ParentColumn}])");
+                sb.AppendLine($"ALTER TABLE {QuoteQualifiedIdentifier(connection.ProviderType, fk.ChildSchema, fk.ChildTable)}");
+                sb.AppendLine($"    ADD CONSTRAINT {QuoteIdentifier(connection.ProviderType, constraintName)}");
+                sb.AppendLine($"    FOREIGN KEY ({QuoteIdentifier(connection.ProviderType, fk.ChildColumn)})");
+                sb.AppendLine($"    REFERENCES {QuoteQualifiedIdentifier(connection.ProviderType, fk.ParentSchema, fk.ParentTable)} ({QuoteIdentifier(connection.ProviderType, fk.ParentColumn)})");
 
                 if (!string.IsNullOrWhiteSpace(fk.DeleteAction))
                 {
@@ -194,10 +192,10 @@ public sealed class ErdGenerationService
 
                 sb.AppendLine($"-- SUGGESTED ({suggested.ConfidenceDisplay} Confidence): {suggested.RelationshipDisplay}");
                 sb.AppendLine($"-- {suggested.Cardinality}");
-                sb.AppendLine($"-- ALTER TABLE [{suggested.ChildSchema}].[{suggested.ChildTable}]");
-                sb.AppendLine($"--     ADD CONSTRAINT [{constraintName}]");
-                sb.AppendLine($"--     FOREIGN KEY ([{suggested.ChildColumn}])");
-                sb.AppendLine($"--     REFERENCES [{suggested.ParentSchema}].[{suggested.ParentTable}] ([{suggested.ParentColumn}]);");
+                sb.AppendLine($"-- ALTER TABLE {QuoteQualifiedIdentifier(connection.ProviderType, suggested.ChildSchema, suggested.ChildTable)}");
+                sb.AppendLine($"--     ADD CONSTRAINT {QuoteIdentifier(connection.ProviderType, constraintName)}");
+                sb.AppendLine($"--     FOREIGN KEY ({QuoteIdentifier(connection.ProviderType, suggested.ChildColumn)})");
+                sb.AppendLine($"--     REFERENCES {QuoteQualifiedIdentifier(connection.ProviderType, suggested.ParentSchema, suggested.ParentTable)} ({QuoteIdentifier(connection.ProviderType, suggested.ParentColumn)});");
                 sb.AppendLine();
             }
         }
@@ -375,7 +373,8 @@ public sealed class ErdGenerationService
                     keyIndicator = " FK";
 
                 var dataType = SanitizeMermaidDataType(column.DataType);
-                sb.AppendLine($"        {dataType} {column.Name}{keyIndicator}");
+                var columnName = SanitizeMermaidAttributeName(column.Name);
+                sb.AppendLine($"        {dataType} {columnName}{keyIndicator}");
             }
 
             sb.AppendLine("    }");
@@ -459,6 +458,67 @@ public sealed class ErdGenerationService
         return sb.ToString();
     }
 
+    private static string QuoteQualifiedIdentifier(DatabaseProviderType providerType, string schemaName, string objectName)
+    {
+        return $"{QuoteIdentifier(providerType, schemaName)}.{QuoteIdentifier(providerType, objectName)}";
+    }
+
+    private static string QuoteIdentifier(DatabaseProviderType providerType, string identifier)
+    {
+        return providerType == DatabaseProviderType.PostgreSql
+            ? $"\"{identifier.Replace("\"", "\"\"")}\""
+            : $"[{identifier.Replace("]", "]]", StringComparison.Ordinal)}]";
+    }
+
+    private static string FormatColumnDataType(DatabaseProviderType providerType, SchemaColumnModel column)
+    {
+        if (providerType != DatabaseProviderType.PostgreSql)
+        {
+            return column.DataType;
+        }
+
+        if (column.DataType.Equals("character varying", StringComparison.OrdinalIgnoreCase)
+            && column.MaxLength.HasValue)
+        {
+            return $"varchar({column.MaxLength.Value})";
+        }
+
+        if ((column.DataType.Equals("character", StringComparison.OrdinalIgnoreCase)
+                || column.DataType.Equals("char", StringComparison.OrdinalIgnoreCase))
+            && column.MaxLength.HasValue)
+        {
+            return $"char({column.MaxLength.Value})";
+        }
+
+        if ((column.DataType.Equals("numeric", StringComparison.OrdinalIgnoreCase)
+                || column.DataType.Equals("decimal", StringComparison.OrdinalIgnoreCase))
+            && column.PrecisionValue.HasValue)
+        {
+            return column.ScaleValue.HasValue
+                ? $"{column.DataType}({column.PrecisionValue.Value},{column.ScaleValue.Value})"
+                : $"{column.DataType}({column.PrecisionValue.Value})";
+        }
+
+        return column.DataType;
+    }
+
+    private static string FormatIdentity(DatabaseProviderType providerType, SchemaColumnModel column)
+    {
+        if (!column.IsIdentity)
+        {
+            return string.Empty;
+        }
+
+        if (providerType != DatabaseProviderType.PostgreSql)
+        {
+            return $" IDENTITY({column.IdentitySeed},{column.IdentityIncrement})";
+        }
+
+        var seed = column.IdentitySeed ?? 1;
+        var increment = column.IdentityIncrement ?? 1;
+        return $" GENERATED BY DEFAULT AS IDENTITY (START WITH {seed} INCREMENT BY {increment})";
+    }
+
     /// <summary>
     /// Sanitizes table/column names for Mermaid entity names (no special chars, spaces).
     /// </summary>
@@ -488,27 +548,50 @@ public sealed class ErdGenerationService
     private static string SanitizeMermaidDataType(string dataType)
     {
         if (string.IsNullOrWhiteSpace(dataType))
+        {
             return "unknown";
+        }
 
-        // Simplify common SQL Server types
-        var simplified = dataType.ToLowerInvariant()
+        var normalized = dataType.Trim().ToLowerInvariant()
+            .Replace("timestamp without time zone", "timestamp")
+            .Replace("timestamp with time zone", "timestamptz")
+            .Replace("double precision", "double")
+            .Replace("character varying", "string")
+            .Replace("character", "char")
             .Replace("nvarchar", "string")
             .Replace("varchar", "string")
             .Replace("nchar", "string")
             .Replace("char", "string")
             .Replace("bigint", "long")
             .Replace("datetime2", "datetime")
-            .Replace("datetime", "datetime")
-            .Replace("date", "date")
-            .Replace("decimal", "decimal")
+            .Replace("bit", "bool")
+            .Replace("tinyint", "byte")
+            .Replace("smallint", "short")
             .Replace("numeric", "decimal")
             .Replace("money", "decimal")
             .Replace("smallmoney", "decimal")
-            .Replace("bit", "bool")
-            .Replace("tinyint", "byte")
-            .Replace("smallint", "short");
+            .Replace("boolean", "bool");
 
-        return simplified;
+        return SanitizeMermaidAttributeName(normalized);
+    }
+
+    private static string SanitizeMermaidAttributeName(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "unknown";
+        }
+
+        var sanitized = new StringBuilder(value.Length);
+        foreach (var character in value.Trim())
+        {
+            sanitized.Append(char.IsLetterOrDigit(character) || character == '_'
+                ? character
+                : '_');
+        }
+
+        var result = sanitized.ToString().Trim('_');
+        return string.IsNullOrWhiteSpace(result) ? "unknown" : result;
     }
 
     /// <summary>

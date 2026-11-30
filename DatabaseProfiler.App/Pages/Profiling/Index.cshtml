@@ -79,7 +79,12 @@
     <div class="card shadow-sm">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span>Column Profiles for @Model.ViewModel.SelectedTableDisplayName</span>
-            <span class="text-muted small">Null counts, distinct values, min/average/max for numeric fields, and most frequent values</span>
+            <a asp-page="/Profiling/StatisticsReference"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="small">
+                Null counts, distinct values, min/average/max for numeric fields, and most frequent values
+            </a>
         </div>
         <div class="profiling-table-scrollbar" aria-hidden="true">
             <div class="profiling-table-scrollbar-spacer"></div>
@@ -114,9 +119,9 @@
                         <th data-bs-toggle="tooltip" title="Percentage of null values">Null %</th>
                         <th data-bs-toggle="tooltip" title="Distinct non-null values">Distinct</th>
                         <th data-bs-toggle="tooltip" title="Percentage of distinct values">Distinct %</th>
-                        <th data-bs-toggle="tooltip" title="Minimum value (numeric fields)">Min</th>
+                        <th data-bs-toggle="tooltip" title="Minimum value (numeric and date/time fields)">Min</th>
                         <th data-bs-toggle="tooltip" title="Average value (numeric non-ID fields)">Avg</th>
-                        <th data-bs-toggle="tooltip" title="Maximum value (numeric fields)">Max</th>
+                        <th data-bs-toggle="tooltip" title="Maximum value (numeric and date/time fields)">Max</th>
                         <th data-bs-toggle="tooltip" title="Most common value">Most Frequent</th>
                         <th data-bs-toggle="tooltip" title="Frequency count">Freq Count</th>
                         <th data-bs-toggle="tooltip" title="Frequency percentage">Freq %</th>

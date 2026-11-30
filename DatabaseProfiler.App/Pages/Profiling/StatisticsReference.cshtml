@@ -1,0 +1,74 @@
+@page
+@{
+    ViewData["Title"] = "Profile Statistics Reference";
+}
+
+<h1>Profile Statistics Reference</h1>
+
+<p class="text-muted">
+    This reference explains the table profile statistics in the same order they appear on the Data Profile grid.
+</p>
+
+<div class="table-responsive">
+    <table class="table table-sm table-hover align-middle">
+        <thead>
+            <tr>
+                <th>Statistic</th>
+                <th>Explanation</th>
+                <th>Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Null Count</strong></td>
+                <td>Number of rows where the column value is NULL.</td>
+                <td>Higher values can indicate optional or missing data.</td>
+            </tr>
+            <tr>
+                <td><strong>Null %</strong></td>
+                <td>Percent of profiled rows where the column value is NULL.</td>
+                <td>Helps compare null prevalence across columns with different row counts.</td>
+            </tr>
+            <tr>
+                <td><strong>Distinct</strong></td>
+                <td>Count of distinct non-null values observed in the column.</td>
+                <td>Useful for identifying low-cardinality versus high-cardinality columns.</td>
+            </tr>
+            <tr>
+                <td><strong>Distinct %</strong></td>
+                <td>Percent of profiled rows represented by distinct non-null values.</td>
+                <td>High percentages often indicate candidate key-like columns.</td>
+            </tr>
+            <tr>
+                <td><strong>Min</strong></td>
+                <td>Minimum non-null value found for numeric and date/time profiling.</td>
+                <td>Null values are excluded from this calculation.</td>
+            </tr>
+            <tr>
+                <td><strong>Avg</strong></td>
+                <td>Average of non-null values for numeric-compatible profiling.</td>
+                <td>Displayed as N/A for ID-like columns to avoid misleading interpretation.</td>
+            </tr>
+            <tr>
+                <td><strong>Max</strong></td>
+                <td>Maximum non-null value found for numeric and date/time profiling.</td>
+                <td>Null values are excluded from this calculation.</td>
+            </tr>
+            <tr>
+                <td><strong>Most Frequent</strong></td>
+                <td>Most common value observed in the profiled data.</td>
+                <td>Useful for spotting defaults, dominant categories, or skewed distributions.</td>
+            </tr>
+            <tr>
+                <td><strong>Freq Count</strong></td>
+                <td>Number of times the most frequent value occurs.</td>
+                <td>Use with Freq % to understand magnitude.</td>
+            </tr>
+            <tr>
+                <td><strong>Freq %</strong></td>
+                <td>Percent of profiled rows represented by the most frequent value.</td>
+                <td>High percentages may indicate poor distribution quality or expected dominance.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>

@@ -92,7 +92,16 @@ public class IndexModel : PageModel
         {
             ViewModel = new ProfilingViewModel();
             TableNames = new SelectList(Array.Empty<string>());
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Profiling))
+        {
+            ViewModel = new ProfilingViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} profiling is not available in this release yet.";
             return;
         }
 
@@ -122,24 +131,33 @@ public class IndexModel : PageModel
             return;
         }
 
-        var discovery = await _tableProfilingService.ProfileTableAsync(
-            connection,
-            SelectedDatabaseName,
-            SelectedTableSchemaName,
-            SelectedTableName,
-            cancellationToken);
+        try
+        {
+            var discovery = await _tableProfilingService.ProfileTableAsync(
+                connection,
+                SelectedDatabaseName,
+                SelectedTableSchemaName,
+                SelectedTableName,
+                cancellationToken);
 
-        ViewModel = discovery;
-        SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
-        SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
-        SelectedTableName = ViewModel.SelectedTableName;
-        ViewModel.ProfileScope = discovery.ProfileScope;
-        TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
-        HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
+            ViewModel = discovery;
+            SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
+            SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
+            SelectedTableName = ViewModel.SelectedTableName;
+            ViewModel.ProfileScope = discovery.ProfileScope;
+            TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
+            HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
 
-        ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
-        HttpContext.Session.SetProfilingSort(SortColumn, SortDescending.GetValueOrDefault());
-        StatusMessage = null;
+            ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
+            HttpContext.Session.SetProfilingSort(SortColumn, SortDescending.GetValueOrDefault());
+            StatusMessage = null;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = new ProfilingViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            StatusMessage = ex.Message;
+        }
     }
 
     public bool IsActiveSortColumn(string columnName)

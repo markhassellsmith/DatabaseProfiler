@@ -210,13 +210,9 @@ public sealed class TableProfilingService
                         ? string.Empty
                         : $"{reader.GetDecimal(reader.GetOrdinal("MostFrequentPercent")):0.0}%",
 
-                    // Numeric Profile Statistics
-                    MinValue = await reader.IsDBNullAsync(reader.GetOrdinal("MinValue"), cancellationToken)
-                        ? string.Empty
-                        : reader.GetString(reader.GetOrdinal("MinValue")),
-                    MaxValue = await reader.IsDBNullAsync(reader.GetOrdinal("MaxValue"), cancellationToken)
-                        ? string.Empty
-                        : reader.GetString(reader.GetOrdinal("MaxValue")),
+                    // Numeric and Date/Time Profile Statistics
+                    MinValue = ReadStoredProcedureMetric(reader, "MinValue", "MinDateValue"),
+                    MaxValue = ReadStoredProcedureMetric(reader, "MaxValue", "MaxDateValue"),
                     AverageValue = await reader.IsDBNullAsync(reader.GetOrdinal("AverageValue"), cancellationToken)
                         ? string.Empty
                         : reader.GetDecimal(reader.GetOrdinal("AverageValue")).ToString("0.####", CultureInfo.InvariantCulture),
@@ -590,19 +586,19 @@ public sealed class TableProfilingService
 
             selectExpressions.Add($"COALESCE(SUM(CASE WHEN {columnReference} IS NULL THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END), 0) AS {QuoteIdentifier(nullCountAlias)}");
             selectExpressions.Add(column.IncludeCountDistinct
-                ? $"COUNT(DISTINCT {columnReference}) AS {QuoteIdentifier(countDistinctAlias)}"
+                ? $"COUNT(DISTINCT CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(countDistinctAlias)}"
                 : $"NULL AS {QuoteIdentifier(countDistinctAlias)}");
             selectExpressions.Add(column.IncludeMinMax
-                ? $"MIN({columnReference}) AS {QuoteIdentifier(minAlias)}"
+                ? $"MIN(CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(minAlias)}"
                 : $"NULL AS {QuoteIdentifier(minAlias)}");
             selectExpressions.Add(column.IncludeAverage
-                ? $"AVG(CAST({columnReference} AS decimal(38, 10))) AS {QuoteIdentifier(averageAlias)}"
+                ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN CAST({columnReference} AS decimal(38, 10)) END) AS {QuoteIdentifier(averageAlias)}"
                 : $"NULL AS {QuoteIdentifier(averageAlias)}");
             selectExpressions.Add(column.IncludeMinMax
-                ? $"MAX({columnReference}) AS {QuoteIdentifier(maxAlias)}"
+                ? $"MAX(CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(maxAlias)}"
                 : $"NULL AS {QuoteIdentifier(maxAlias)}");
             selectExpressions.Add(column.IncludeStandardDeviation
-                ? $"STDEV(CAST({columnReference} AS float)) AS {QuoteIdentifier(standardDeviationAlias)}"
+                ? $"STDEV(CASE WHEN {columnReference} IS NOT NULL THEN CAST({columnReference} AS float) END) AS {QuoteIdentifier(standardDeviationAlias)}"
                 : $"NULL AS {QuoteIdentifier(standardDeviationAlias)}");
         }
 
@@ -681,6 +677,14 @@ public sealed class TableProfilingService
     private static string FormatValue(SqlDataReader reader, string columnName)
     {
         return ReadFormattedValue(reader, columnName);
+    }
+
+    private static string ReadStoredProcedureMetric(SqlDataReader reader, string metricColumnName, string fallbackMetricColumnName)
+    {
+        var metricValue = ReadFormattedValue(reader, metricColumnName);
+        return string.IsNullOrWhiteSpace(metricValue)
+            ? ReadFormattedValue(reader, fallbackMetricColumnName)
+            : metricValue;
     }
 
     private static string GetMetricAlias(int ordinal, string metricName)
