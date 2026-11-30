@@ -9,6 +9,8 @@ public sealed class ConnectionSessionModel
 {
     public AuthenticationMethod AuthenticationMethod { get; set; }
 
+    public DatabaseProviderType ProviderType { get; set; } = DatabaseProviderType.SqlServer;
+
     public string? ColumnBrowserSortColumn { get; set; }
 
     public bool ColumnBrowserSortDescending { get; set; }

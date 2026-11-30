@@ -1,0 +1,49 @@
+namespace DatabaseProfiler.App.Models;
+
+public enum DatabaseFeature
+{
+    DatabaseListing,
+    TableAndColumnDiscovery,
+    ObjectBrowser,
+    ScriptBrowser,
+    Profiling,
+    Relationships,
+    Reporting,
+    ScriptExport,
+    Erd
+}
+
+public static class DatabaseProviderCapabilities
+{
+    public static bool Supports(DatabaseProviderType providerType, DatabaseFeature feature)
+    {
+        return providerType switch
+        {
+            DatabaseProviderType.SqlServer => true,
+            DatabaseProviderType.PostgreSql => feature is DatabaseFeature.DatabaseListing
+                or DatabaseFeature.TableAndColumnDiscovery
+                or DatabaseFeature.ObjectBrowser
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.ScriptExport
+                or DatabaseFeature.Relationships
+                or DatabaseFeature.Erd,
+            DatabaseProviderType.Oracle => false,
+            DatabaseProviderType.MySql => false,
+            DatabaseProviderType.Sqlite => false,
+            _ => false
+        };
+    }
+
+    public static string GetDisplayName(DatabaseProviderType providerType)
+    {
+        return providerType switch
+        {
+            DatabaseProviderType.SqlServer => "SQL Server",
+            DatabaseProviderType.PostgreSql => "PostgreSQL",
+            DatabaseProviderType.Oracle => "Oracle",
+            DatabaseProviderType.MySql => "MySQL",
+            DatabaseProviderType.Sqlite => "SQLite",
+            _ => providerType.ToString()
+        };
+    }
+}

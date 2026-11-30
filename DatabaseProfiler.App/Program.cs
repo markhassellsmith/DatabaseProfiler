@@ -1,3 +1,4 @@
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
 using DatabaseProfiler.App.Services.Scripting;
 using Microsoft.AspNetCore.DataProtection;
@@ -19,6 +20,12 @@ builder.Services.AddSession(options =>
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
 });
+builder.Services.AddSingleton<SqlServerMetadataProvider>();
+builder.Services.AddSingleton<PostgreSqlMetadataProvider>();
+builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.Oracle));
+builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.MySql));
+builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.Sqlite));
+builder.Services.AddSingleton<IDatabaseMetadataProviderResolver, DatabaseMetadataProviderResolver>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Discovery.SchemaDiscoveryService>();
 builder.Services.Configure<DatabaseProfiler.App.Services.Profiling.TableProfilingPolicyOptions>(builder.Configuration.GetSection("TableReports:Profiling"));
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Profiling.TableProfilingService>();

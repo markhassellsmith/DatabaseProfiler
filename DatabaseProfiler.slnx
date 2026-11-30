@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="DatabaseProfiler.App/DatabaseProfiler.App.csproj" />
+  <Project Path="DatabaseProfiler.Tests/DatabaseProfiler.Tests.csproj" />
 </Solution>

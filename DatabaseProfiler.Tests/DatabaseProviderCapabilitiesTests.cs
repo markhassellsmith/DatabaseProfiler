@@ -1,0 +1,44 @@
+using DatabaseProfiler.App.Models;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace DatabaseProfiler.Tests;
+
+[TestClass]
+public sealed class DatabaseProviderCapabilitiesTests
+{
+    [TestMethod]
+    public void Supports_ReturnsTrueForSqlServerFeatures()
+    {
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.SqlServer, DatabaseFeature.DatabaseListing));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.SqlServer, DatabaseFeature.TableAndColumnDiscovery));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.SqlServer, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.SqlServer, DatabaseFeature.ScriptBrowser));
+    }
+
+    [TestMethod]
+    public void Supports_ReturnsExpectedCapabilities_ForPostgreSqlAndFutureProviders()
+    {
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.DatabaseListing));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.TableAndColumnDiscovery));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ScriptBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ScriptExport));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Relationships));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Erd));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Reporting));
+
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Reporting));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
+    }
+
+    [TestMethod]
+    public void GetDisplayName_ReturnsExpectedProviderNames()
+    {
+        Assert.AreEqual("SQL Server", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.SqlServer));
+        Assert.AreEqual("PostgreSQL", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.PostgreSql));
+        Assert.AreEqual("Oracle", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.Oracle));
+        Assert.AreEqual("MySQL", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.MySql));
+        Assert.AreEqual("SQLite", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.Sqlite));
+    }
+}
