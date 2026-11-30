@@ -1,13 +1,21 @@
+using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.Data.SqlClient;
 
 namespace DatabaseProfiler.App.Pages.Databases;
 
 public class IndexModel : PageModel
 {
+    private readonly IDatabaseMetadataProviderResolver _providerResolver;
+
+    public IndexModel(IDatabaseMetadataProviderResolver providerResolver)
+    {
+        _providerResolver = providerResolver;
+    }
+
     [BindProperty]
     public string? SelectedDatabaseName { get; set; }
 
@@ -51,37 +59,40 @@ public class IndexModel : PageModel
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.DatabaseListing))
+        {
+            DatabaseNames = new SelectList(Array.Empty<string>());
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} database listing is not available in this release yet.";
             return;
         }
 
         ConnectedServerName = connection.ServerName;
 
-        var databaseNames = new List<string>();
-
         try
         {
-            await using var sqlConnection = new SqlConnection(connection.BuildConnectionString());
-            await sqlConnection.OpenAsync(cancellationToken);
-
-            await using var command = sqlConnection.CreateCommand();
-            command.CommandText = "SELECT name FROM sys.databases WHERE state_desc = 'ONLINE' ORDER BY name;";
-
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                databaseNames.Add(reader.GetString(0));
-            }
+            var provider = _providerResolver.Resolve(connection);
+            await provider.CanConnectAsync(connection, cancellationToken);
+            var databaseNames = await provider.ListDatabasesAsync(connection, cancellationToken);
 
             DatabaseNames = new SelectList(databaseNames);
             StatusMessage = databaseNames.Count == 0
-                ? $"No online databases were returned from {connection.ServerName}."
+                ? $"No databases were returned from {connection.ServerName}."
                 : $"Found {databaseNames.Count} databases from {connection.ServerName}.";
         }
-        catch (SqlException ex)
+        catch (DatabaseMetadataProviderException ex)
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
             StatusMessage = $"Could not load databases from {connection.ServerName}: {ex.Message}";
+        }
+        catch (InvalidOperationException ex)
+        {
+            DatabaseNames = new SelectList(Array.Empty<string>());
+            StatusMessage = ex.Message;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

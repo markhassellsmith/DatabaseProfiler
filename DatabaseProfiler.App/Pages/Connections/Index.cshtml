@@ -9,26 +9,32 @@
 <div class="row">
     <div class="col-md-8">
         <form method="post" class="card card-body shadow-sm" id="connectionForm">
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
             <div class="mb-3">
-                <label asp-for="Input.ServerName" class="form-label"></label>
+                <label asp-for="Input.ProviderType" class="form-label">Database type</label>
+                <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
+                <div class="form-text">SQL Server and PostgreSQL are available now. Additional providers will be enabled in upcoming phases.</div>
+            </div>
+            <div class="mb-3">
+                <label asp-for="Input.ServerName" class="form-label">Server Name</label>
                 <input asp-for="Input.ServerName" class="form-control" id="serverName" />
             </div>
             <div class="mb-3">
-                <label asp-for="Input.AuthenticationMethod" class="form-label"></label>
+                <label asp-for="Input.AuthenticationMethod" class="form-label">Authentication Method</label>
                 <select asp-for="Input.AuthenticationMethod" class="form-select" asp-items="Model.AuthenticationMethods" id="authenticationMethod"></select>
             </div>
             <div class="form-text mb-3" id="connectionModeNote">
-                Windows trusted authentication pass-through is selected. No SQL credentials are required if the current Windows account already has SQL permissions.
+                Windows trusted authentication pass-through is selected. No separate database credentials are required if the current Windows account already has database access.
             </div>
             <div class="mb-3" id="credentialFields">
                 <label asp-for="Input.UserName" class="form-label"></label>
                 <input asp-for="Input.UserName" class="form-control" id="userName" />
-                <div class="form-text">Required only for SQL Server authentication.</div>
+                <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
             </div>
             <div class="mb-3" id="passwordField">
                 <label asp-for="Input.Password" class="form-label"></label>
                 <input asp-for="Input.Password" class="form-control" type="password" id="password" />
-                <div class="form-text">Required only for SQL Server authentication.</div>
+                <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
             </div>
             <div class="d-flex gap-2 align-items-center">
                 <button type="submit" class="btn btn-primary" id="connectButton" disabled>Connect</button>
@@ -41,6 +47,7 @@
     <script>
         (() => {
             const serverName = document.getElementById('serverName');
+            const providerType = document.getElementById('databaseProviderType');
             const authMethod = document.getElementById('authenticationMethod');
             const connectionForm = document.getElementById('connectionForm');
             const credentialFields = document.getElementById('credentialFields');
@@ -50,6 +57,8 @@
             const note = document.getElementById('connectionModeNote');
             const connectButton = document.getElementById('connectButton');
             const windowsTrustedValue = 'WindowsTrustedPassThrough';
+            const userNamePasswordValue = 'SqlServer';
+            const postgreSqlValue = 'PostgreSql';
             const connectionFields = connectionForm.querySelectorAll('input, select');
 
             const updateConnectionState = () => {
@@ -72,17 +81,36 @@
                 window.requestAnimationFrame(updateConnectionState);
             };
 
+            function applyProviderAuthenticationRules() {
+                const isPostgreSql = providerType && providerType.value === postgreSqlValue;
+                const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
+
+                if (windowsOption) {
+                    windowsOption.disabled = isPostgreSql;
+                }
+
+                if (isPostgreSql && authMethod.value === windowsTrustedValue) {
+                    authMethod.value = userNamePasswordValue;
+                }
+            }
+
             function toggleCredentialFields() {
+                const isPostgreSql = providerType && providerType.value === postgreSqlValue;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
                 credentialFields.classList.toggle('d-none', useWindowsTrusted);
                 passwordField.classList.toggle('d-none', useWindowsTrusted);
                 userName.disabled = useWindowsTrusted;
                 password.disabled = useWindowsTrusted;
+
                 if (note) {
-                    note.textContent = useWindowsTrusted
-                        ? 'Windows trusted authentication pass-through is selected.'
-                        : 'SQL Server authentication is selected. Enter a SQL user name and password.';
+                    if (isPostgreSql) {
+                        note.innerHTML = 'PostgreSQL currently supports <em>user name/password authentication</em> only.';
+                    } else {
+                        note.innerHTML = useWindowsTrusted
+                            ? 'Windows trusted authentication pass-through is selected.'
+                            : '<em>User name/password authentication</em> is selected. Enter a user name and password.';
+                    }
                 }
             }
 
@@ -98,6 +126,10 @@
             authMethod.addEventListener('change', toggleCredentialFields);
             authMethod.addEventListener('change', scheduleConnectionStateUpdate);
             authMethod.addEventListener('input', scheduleConnectionStateUpdate);
+            providerType.addEventListener('change', applyProviderAuthenticationRules);
+            providerType.addEventListener('change', toggleCredentialFields);
+            providerType.addEventListener('change', scheduleConnectionStateUpdate);
+            applyProviderAuthenticationRules();
             updateConnectionState();
             window.addEventListener('pageshow', updateConnectionState);
             window.setTimeout(updateConnectionState, 0);

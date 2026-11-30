@@ -2,6 +2,7 @@ using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Models.Reporting;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Scripting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -73,17 +74,37 @@ public class ScriptExportModel : PageModel
         var connection = HttpContext.Session.GetConnection();
         if (connection is null || string.IsNullOrWhiteSpace(DatabaseName))
         {
-            StatusMessage = "Connect to a SQL Server instance and select a database first.";
+            StatusMessage = "Connect to a database server and select a database first.";
             return Page();
         }
 
-        var export = await _scriptExportService.GenerateZipAsync(
-            connection,
-            DatabaseName,
-            SelectedObjectValues,
-            cancellationToken);
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.ScriptExport))
+        {
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} script export is not available in this release yet.";
+            return Page();
+        }
 
-        return File(export.Content, export.ContentType, export.FileName);
+        try
+        {
+            var export = await _scriptExportService.GenerateZipAsync(
+                connection,
+                DatabaseName,
+                SelectedObjectValues,
+                cancellationToken);
+
+            return File(export.Content, export.ContentType, export.FileName);
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            StatusMessage = ex.Message;
+            return Page();
+        }
+        catch (InvalidOperationException ex)
+        {
+            StatusMessage = ex.Message;
+            return Page();
+        }
     }
 
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
@@ -98,7 +119,21 @@ public class ScriptExportModel : PageModel
             StoredProcedureCount = 0;
             FunctionCount = 0;
             UserDefinedTypeCount = 0;
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.ScriptExport))
+        {
+            Browser = new SchemaBrowserViewModel();
+            ServerName = connection.ServerName;
+            DatabaseName = null;
+            ViewCount = 0;
+            StoredProcedureCount = 0;
+            FunctionCount = 0;
+            UserDefinedTypeCount = 0;
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} script export is not available in this release yet.";
             return;
         }
 
@@ -121,12 +156,35 @@ public class ScriptExportModel : PageModel
             return;
         }
 
-        var browser = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-        Browser = browser;
-        ViewCount = browser.ViewCount;
-        StoredProcedureCount = browser.StoredProcedureCount;
-        FunctionCount = browser.FunctionCount;
-        UserDefinedTypeCount = browser.UserDefinedTypeCount;
+        try
+        {
+            var browser = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
+            Browser = browser;
+            ViewCount = browser.ViewCount;
+            StoredProcedureCount = browser.StoredProcedureCount;
+            FunctionCount = browser.FunctionCount;
+            UserDefinedTypeCount = browser.UserDefinedTypeCount;
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            Browser = new SchemaBrowserViewModel();
+            ViewCount = 0;
+            StoredProcedureCount = 0;
+            FunctionCount = 0;
+            UserDefinedTypeCount = 0;
+            StatusMessage = ex.Message;
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Browser = new SchemaBrowserViewModel();
+            ViewCount = 0;
+            StoredProcedureCount = 0;
+            FunctionCount = 0;
+            UserDefinedTypeCount = 0;
+            StatusMessage = ex.Message;
+            return;
+        }
 
         SelectedObjectValues = SelectedObjectValues
             .Where(value => !string.IsNullOrWhiteSpace(value))

@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -59,7 +60,17 @@ public class TablesModel : PageModel
         var connection = HttpContext.Session.GetConnection();
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            SelectedTableValues = Array.Empty<string>();
+            AvailableTables = Array.Empty<SchemaTableModel>();
+            SelectedTableDisplayNames = Array.Empty<string>();
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Reporting))
+        {
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} table reporting is not available in this release yet.";
             SelectedTableValues = Array.Empty<string>();
             AvailableTables = Array.Empty<SchemaTableModel>();
             SelectedTableDisplayNames = Array.Empty<string>();
@@ -84,8 +95,27 @@ public class TablesModel : PageModel
             return;
         }
 
-        var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-        AvailableTables = discovery.Tables;
+        try
+        {
+            var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
+            AvailableTables = discovery.Tables;
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            StatusMessage = ex.Message;
+            SelectedTableValues = Array.Empty<string>();
+            AvailableTables = Array.Empty<SchemaTableModel>();
+            SelectedTableDisplayNames = Array.Empty<string>();
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            StatusMessage = ex.Message;
+            SelectedTableValues = Array.Empty<string>();
+            AvailableTables = Array.Empty<SchemaTableModel>();
+            SelectedTableDisplayNames = Array.Empty<string>();
+            return;
+        }
 
         SelectedTableValues = SelectedTableValues
             .Where(value => !string.IsNullOrWhiteSpace(value))

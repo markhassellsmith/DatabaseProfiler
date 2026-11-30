@@ -51,7 +51,7 @@ public class DatabaseModel : PageModel
     {
         await LoadSelectionAsync();
 
-        if (string.IsNullOrWhiteSpace(ServerName) || string.IsNullOrWhiteSpace(DatabaseName))
+        if (!string.IsNullOrWhiteSpace(StatusMessage) || string.IsNullOrWhiteSpace(ServerName) || string.IsNullOrWhiteSpace(DatabaseName))
         {
             return Page();
         }
@@ -127,9 +127,23 @@ public class DatabaseModel : PageModel
         var connection = HttpContext.Session.GetConnection();
         ServerName = connection?.ServerName;
         DatabaseName = connection?.SelectedDatabaseName;
-        StatusMessage = string.IsNullOrWhiteSpace(ServerName) || string.IsNullOrWhiteSpace(DatabaseName)
-            ? "Connect to a SQL Server instance and choose a database first."
-            : null;
+
+        if (string.IsNullOrWhiteSpace(ServerName) || string.IsNullOrWhiteSpace(DatabaseName))
+        {
+            StatusMessage = "Connect to a database server and choose a database first.";
+            await Task.CompletedTask;
+            return;
+        }
+
+        if (connection is not null && !DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Reporting))
+        {
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} database reporting is not available in this release yet.";
+            await Task.CompletedTask;
+            return;
+        }
+
+        StatusMessage = null;
         await Task.CompletedTask;
     }
 
@@ -164,7 +178,14 @@ public class DatabaseModel : PageModel
             return Array.Empty<string>();
         }
 
-        var discovered = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, DatabaseName!, cancellationToken);
-        return discovered.Tables.Select(table => table.SelectionValue).ToArray();
+        try
+        {
+            var discovered = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, DatabaseName!, cancellationToken);
+            return discovered.Tables.Select(table => table.SelectionValue).ToArray();
+        }
+        catch (InvalidOperationException)
+        {
+            return Array.Empty<string>();
+        }
     }
 }

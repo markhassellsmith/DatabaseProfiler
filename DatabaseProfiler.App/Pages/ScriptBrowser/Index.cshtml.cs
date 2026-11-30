@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -49,7 +50,15 @@ public class IndexModel : PageModel
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new ScriptBrowserViewModel();
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.ScriptBrowser))
+        {
+            ViewModel = new ScriptBrowserViewModel();
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} script browsing is not available in this release yet.";
             return;
         }
 
@@ -69,17 +78,30 @@ public class IndexModel : PageModel
             return;
         }
 
-        var discovery = await _schemaDiscoveryService.DiscoverScriptBrowserAsync(
-            connection,
-            SelectedDatabaseName,
-            SelectedObjectKind,
-            SelectedObjectSchemaName,
-            SelectedObjectName,
-            cancellationToken);
+        try
+        {
+            var discovery = await _schemaDiscoveryService.DiscoverScriptBrowserAsync(
+                connection,
+                SelectedDatabaseName,
+                SelectedObjectKind,
+                SelectedObjectSchemaName,
+                SelectedObjectName,
+                cancellationToken);
 
-        ViewModel = discovery;
-        StatusMessage = discovery.ScriptStatusMessage;
+            ViewModel = discovery;
+            StatusMessage = discovery.ScriptStatusMessage;
 
-        HttpContext.Session.SetObjectSelection(SelectedDatabaseName, SelectedObjectKind, SelectedObjectSchemaName, SelectedObjectName);
+            HttpContext.Session.SetObjectSelection(SelectedDatabaseName, SelectedObjectKind, SelectedObjectSchemaName, SelectedObjectName);
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            ViewModel = new ScriptBrowserViewModel();
+            StatusMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = new ScriptBrowserViewModel();
+            StatusMessage = ex.Message;
+        }
     }
 }

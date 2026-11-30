@@ -1,3 +1,4 @@
+using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using Microsoft.AspNetCore.Mvc;
 
@@ -8,14 +9,20 @@ public class ContextBreadcrumbViewComponent : ViewComponent
     public IViewComponentResult Invoke()
     {
         var connection = HttpContext.Session.GetConnection();
+        var currentPath = HttpContext.Request.Path.Value ?? string.Empty;
+        var showObjectForPath = currentPath.StartsWith("/ColumnBrowser", StringComparison.OrdinalIgnoreCase)
+            || currentPath.StartsWith("/Profiling", StringComparison.OrdinalIgnoreCase)
+            || currentPath.StartsWith("/ScriptBrowser", StringComparison.OrdinalIgnoreCase);
 
+        var providerType = connection?.ProviderType ?? DatabaseProviderType.SqlServer;
         var model = new ContextBreadcrumbViewModel
         {
+            ProviderName = DatabaseProviderCapabilities.GetDisplayName(providerType),
             ServerName = connection?.ServerName,
             DatabaseName = connection?.SelectedDatabaseName,
-            ObjectKind = connection?.SelectedObjectKind,
-            ObjectSchemaName = connection?.SelectedObjectSchemaName,
-            ObjectName = connection?.SelectedObjectName
+            ObjectKind = showObjectForPath ? connection?.SelectedObjectKind : null,
+            ObjectSchemaName = showObjectForPath ? connection?.SelectedObjectSchemaName : null,
+            ObjectName = showObjectForPath ? connection?.SelectedObjectName : null
         };
 
         return View(model);
@@ -24,12 +31,14 @@ public class ContextBreadcrumbViewComponent : ViewComponent
 
 public class ContextBreadcrumbViewModel
 {
+    public string? ProviderName { get; set; }
     public string? ServerName { get; set; }
     public string? DatabaseName { get; set; }
     public string? ObjectKind { get; set; }
     public string? ObjectSchemaName { get; set; }
     public string? ObjectName { get; set; }
 
+    public bool HasProvider => !string.IsNullOrWhiteSpace(ProviderName);
     public bool HasServer => !string.IsNullOrWhiteSpace(ServerName);
     public bool HasDatabase => !string.IsNullOrWhiteSpace(DatabaseName);
     public bool HasObject => !string.IsNullOrWhiteSpace(ObjectName);
@@ -58,6 +67,7 @@ public class ContextBreadcrumbViewModel
                 "View" => "View",
                 "Function" => "Function",
                 "StoredProcedure" => "Stored Procedure",
+                "UserDefinedType" => "User-Defined Type",
                 _ => "Object"
             };
         }

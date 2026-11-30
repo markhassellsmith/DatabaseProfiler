@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -41,7 +42,15 @@ public class IndexModel : PageModel
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new SchemaBrowserViewModel();
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.ObjectBrowser))
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} object browsing is not available in this release yet.";
             return;
         }
 
@@ -58,8 +67,21 @@ public class IndexModel : PageModel
             return;
         }
 
-        var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-        ViewModel = discovery;
-        StatusMessage = null;
+        try
+        {
+            var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
+            ViewModel = discovery;
+            StatusMessage = null;
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            StatusMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            StatusMessage = ex.Message;
+        }
     }
 }

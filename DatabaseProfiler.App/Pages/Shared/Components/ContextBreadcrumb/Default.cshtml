@@ -1,12 +1,23 @@
 @model DatabaseProfiler.App.ViewComponents.ContextBreadcrumbViewModel
 
-@if (Model.HasServer || Model.HasDatabase || Model.HasObject)
+@if (Model.HasProvider || Model.HasServer || Model.HasDatabase || Model.HasObject)
 {
     <div class="context-breadcrumb">
         <div class="container">
             <div class="context-breadcrumb-content">
+                @if (Model.HasProvider)
+                {
+                    <span class="context-breadcrumb-item">
+                        <span class="context-breadcrumb-label">Provider:</span>
+                        <span class="context-breadcrumb-value">@Model.ProviderName</span>
+                    </span>
+                }
                 @if (Model.HasServer)
                 {
+                    @if (Model.HasProvider)
+                    {
+                        <span class="context-breadcrumb-separator">›</span>
+                    }
                     <span class="context-breadcrumb-item">
                         <span class="context-breadcrumb-label">Server:</span>
                         <span class="context-breadcrumb-value">@Model.ServerName</span>
@@ -14,7 +25,7 @@
                 }
                 @if (Model.HasDatabase)
                 {
-                    @if (Model.HasServer)
+                    @if (Model.HasProvider || Model.HasServer)
                     {
                         <span class="context-breadcrumb-separator">›</span>
                     }

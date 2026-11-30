@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -50,7 +51,14 @@ public class IndexModel : PageModel
         var connection = HttpContext.Session.GetConnection();
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return Page();
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Relationships))
+        {
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} relationship reporting is not available in this release yet.";
             return Page();
         }
 
@@ -62,7 +70,21 @@ public class IndexModel : PageModel
         }
 
         // Discover relationships
-        var viewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, databaseName, cancellationToken);
+        RelationshipBrowserViewModel viewModel;
+        try
+        {
+            viewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            StatusMessage = ex.Message;
+            return Page();
+        }
+        catch (InvalidOperationException ex)
+        {
+            StatusMessage = ex.Message;
+            return Page();
+        }
 
         // Apply confidence filter to suggested relationships
         var filteredRelationships = viewModel.Relationships.Where(r =>
@@ -100,7 +122,15 @@ public class IndexModel : PageModel
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = null;
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Relationships))
+        {
+            ViewModel = null;
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} relationship browsing is not available in this release yet.";
             return;
         }
 
@@ -118,8 +148,20 @@ public class IndexModel : PageModel
         }
 
         // Load all relationships (no filtering here - will be done client-side)
-        ViewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, SelectedDatabaseName, cancellationToken);
-
-        StatusMessage = null;
+        try
+        {
+            ViewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, SelectedDatabaseName, cancellationToken);
+            StatusMessage = null;
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            ViewModel = null;
+            StatusMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = null;
+            StatusMessage = ex.Message;
+        }
     }
 }

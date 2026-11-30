@@ -1,4 +1,5 @@
-﻿@using DatabaseProfiler.App.Services.Connections
+﻿@using DatabaseProfiler.App.Models
+@using DatabaseProfiler.App.Services.Connections
 @using DatabaseProfiler.App.Services.Theme
 @{
     var bodyClass = (Context.Request.Path.Value ?? string.Empty).StartsWith("/Profiling", StringComparison.OrdinalIgnoreCase)
@@ -47,7 +48,21 @@
                     string.Equals(selectedObjectKind, "View", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(selectedObjectKind, "Function", StringComparison.OrdinalIgnoreCase)
                     || string.Equals(selectedObjectKind, "StoredProcedure", StringComparison.OrdinalIgnoreCase));
-            var showDatabases = hasDatabase || isOnDatabasesPage;
+            var providerType = connection?.ProviderType ?? DatabaseProviderType.SqlServer;
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(providerType);
+            var supportsDatabases = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.DatabaseListing);
+            var supportsObjectBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ObjectBrowser);
+            var supportsRelationships = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Relationships);
+            var supportsColumnBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.TableAndColumnDiscovery);
+            var supportsProfiling = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Profiling);
+            var supportsScriptBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ScriptBrowser);
+            var supportsErd = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Erd);
+            var supportsReports = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Reporting)
+                || DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ScriptExport)
+                || supportsRelationships
+                || supportsErd;
+
+            var showDatabases = hasServer || hasDatabase || isOnDatabasesPage;
             var showObjectBrowser = hasDatabase || isOnObjectBrowserPage;
             var showRelationships = hasDatabase || isOnRelationshipsPage;
             var showColumnBrowser = isTableSelected || isOnColumnBrowserPage;
@@ -73,43 +88,92 @@
                         @if (showDatabases)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Databases/Index">Databases</a>
+                                @if (supportsDatabases)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Databases/Index">Databases</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} database listing is not available in this release yet.")">Databases</span>
+                                }
                             </li>
                         }
                         @if (showObjectBrowser)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/ObjectBrowser/Index">Object Browser</a>
+                                @if (supportsObjectBrowser)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/ObjectBrowser/Index">Object Browser</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} object browsing is not available in this release yet.")">Object Browser</span>
+                                }
                             </li>
                         }
                         @if (showRelationships)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Relationships/Index">Relationships</a>
+                                @if (supportsRelationships)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Relationships/Index">Relationships</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} relationship browsing is not available in this release yet.")">Relationships</span>
+                                }
                             </li>
                         }
                         @if (showColumnBrowser)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/ColumnBrowser/Index">Column Browser</a>
+                                @if (supportsColumnBrowser)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/ColumnBrowser/Index">Column Browser</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} table and column discovery is not available in this release yet.")">Column Browser</span>
+                                }
                             </li>
                         }
                         @if (showProfiling)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Profiling/Index">Data Profiling</a>
+                                @if (supportsProfiling)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Profiling/Index">Data Profiling</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} profiling is not available in this release yet.")">Data Profiling</span>
+                                }
                             </li>
                         }
                         @if (showScriptBrowser)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/ScriptBrowser/Index">Script Browser</a>
+                                @if (supportsScriptBrowser)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/ScriptBrowser/Index">Script Browser</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} script browsing is not available in this release yet.")">Script Browser</span>
+                                }
                             </li>
                         }
                         @if (showReports)
                         {
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-area="" asp-page="/Reports/Index">Reports</a>
+                                @if (supportsReports)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Reports/Index">Reports</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} reporting is not available in this release yet.")">Reports</span>
+                                }
                             </li>
                         }
                         <li class="nav-item">

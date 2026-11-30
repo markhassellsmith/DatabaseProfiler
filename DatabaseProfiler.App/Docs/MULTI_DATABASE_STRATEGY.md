@@ -266,30 +266,47 @@ SQLite is strategically useful as a lightweight provider for development and aut
 
 ## Phased Delivery Plan
 
+### Planning principle
+
+The first implementation slice is intentionally SQL Server-only. The goal of the first phases is not to add PostgreSQL support; it is to prove that the existing SQL Server workflows can pass through provider-neutral interfaces without behavior changes. PostgreSQL begins only after that abstraction and its baseline regression tests pass.
+
 ### Phase 0: Baseline and acceptance criteria
 
 - Record current SQL Server workflows and expected outputs.
-- Add provider-selection terminology to the product vocabulary.
+- Add a test project with solution discovery and CI-compatible execution.
 - Identify the metadata and profiling permissions currently required.
-- Add representative integration fixtures for SQL Server metadata and profiling.
-- Define acceptance tests for connection, discovery, profiling, relationship reports, and exports.
+- Add baseline tests for connection, database enumeration, table and column discovery, relationship discovery, profiling, relationship reports, and exports.
 - Record performance baselines for representative table sizes.
+- Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, T-SQL, and SQL Server terminology in view models.
 
-Exit criteria: the current SQL Server behavior is repeatable and protected by tests before refactoring.
+Exit criteria: existing SQL Server behavior is repeatable, measured, and protected by regression tests before provider refactoring begins.
 
-### Phase 1: Extract the SQL Server provider
+### Phase 1: Extract one SQL Server workflow
 
-- Introduce provider-neutral interfaces and capability descriptors.
-- Move connection-string construction out of the session model.
-- Move direct `SqlConnection` and `SqlCommand` usage into SQL Server provider classes.
+- Introduce only the provider-neutral interfaces needed for connection validation and table/column discovery.
+- Define a small provider type and capability model without attempting to model every future provider feature.
+- Move connection-string construction and database/table/column discovery out of session state and Razor Pages.
+- Move direct `SqlConnection` and `SqlCommand` usage for that narrow workflow into a SQL Server provider implementation.
+- Register providers and provider resolution through dependency injection.
+- Keep SQL Server as the default provider and preserve existing pages, routes, and data shapes.
+- Add unit tests around connection options, identifier escaping, metadata mapping, and capability selection.
+
+Exit criteria: connect, enumerate databases, and discover tables and columns work through the provider boundary; the baseline tests pass; and Razor Pages no longer create SQL Server connections for this workflow.
+
+Do not add PostgreSQL in this phase. Profiling, scripts, DDL, and additional provider-aware UI can remain SQL Server-specific until the narrow boundary is proven.
+
+### Phase 2: Complete provider extraction
+
+- Extract profiling and remaining catalog/script operations only after the discovery boundary is stable.
+- Move connection-string construction and direct SQL Server types out of the session model and application services completely.
+- Preserve existing pages, report formats, and routes through provider-neutral orchestration.
 - Move SQL Server catalog queries and T-SQL generation into provider components.
-- Keep SQL Server as the default provider.
-- Preserve existing pages, report formats, and routes.
-- Add unit tests around identifier escaping, metadata mapping, and capability selection.
+- Add provider capability descriptors and provider resolution.
+- Add unit and regression tests around escaping, metadata mapping, profiling, scripts, and capability selection.
 
-Exit criteria: all existing SQL Server tests and workflows pass without Razor Pages depending on `Microsoft.Data.SqlClient` types.
+Exit criteria: all existing SQL Server workflows operate through provider interfaces without behavior regression, and Razor Pages and reporting services do not depend on `Microsoft.Data.SqlClient` types.
 
-### Phase 2: Provider-aware connection UX and security
+### Phase 3: Provider-aware connection UX and common metadata
 
 - Add database provider selection to the connection page.
 - Render fields based on provider capabilities.
@@ -298,18 +315,13 @@ Exit criteria: all existing SQL Server tests and workflows pass without Razor Pa
 - Define a credential-retention strategy for the deployment environment.
 - Ensure secrets are not written to logs, exported manifests, reports, or diagnostics.
 - Include provider, host, database/schema, and connection failure category in safe diagnostics where appropriate.
-
-Exit criteria: a provider can be selected and validated through one consistent connection workflow without exposing credentials.
-
-### Phase 3: Common metadata and reporting
-
 - Normalize table, column, relationship, type, and routine metadata.
 - Update reports to use normalized fields plus native metadata.
 - Preserve provider details in generated Excel and ERD metadata where useful.
 - Make capability-driven UI decisions for unsupported object classes and exports.
 - Verify existing SQL Server report layouts remain stable or intentionally versioned.
 
-Exit criteria: reporting services contain no provider-specific SQL and operate on common models.
+Exit criteria: a provider can be selected and validated through one consistent connection workflow, common models contain no provider-specific SQL assumptions, and reporting contains no provider-specific SQL.
 
 ### Phase 4: PostgreSQL proof provider
 
@@ -478,20 +490,21 @@ Do not claim general provider support only because a connector can open a socket
 
 ## Proposed Milestone Deliverables
 
-1. A provider capability and terminology design document.
-2. SQL Server provider extracted behind interfaces with baseline regression tests.
-3. Provider-aware connection model and UI.
-4. Provider-neutral metadata/reporting pipeline.
-5. PostgreSQL Tier 1 release.
-6. Oracle Tier 1 spike and permission catalog.
-7. Oracle Tier 1 release if the spike meets product constraints.
-8. Public provider support matrix and operator guide.
+1. A baseline regression suite and SQL Server acceptance fixture set.
+2. A narrow SQL Server discovery provider with provider interfaces and DI resolution.
+3. Complete SQL Server provider extraction with baseline behavior preserved.
+4. Provider capability and terminology design, provider-aware connection model, and secure credential handling.
+5. Provider-neutral metadata/reporting pipeline without provider-specific SQL in common services.
+6. PostgreSQL Tier 1 release only after the abstraction gate passes.
+7. Oracle Tier 1 spike and permission catalog.
+8. Oracle Tier 1 release if the spike meets product constraints.
+9. Public provider support matrix and operator guide.
 
 ## Decision Gates
 
 ### Gate 1: Abstraction proof
 
-Proceed only after SQL Server is operating through the proposed interfaces without behavior regression.
+Proceed only after a baseline test project exists and SQL Server is operating through the proposed interfaces without behavior regression. The minimum passing proof is connect, database enumeration, table discovery, column discovery, relationship discovery, and the existing report/profile behavior for the covered regression fixtures.
 
 ### Gate 2: PostgreSQL proof
 
@@ -507,13 +520,13 @@ Add another provider only when there is a documented business need and a named s
 
 ## Recommended Immediate Next Steps
 
-1. Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, and T-SQL generation.
-2. Review all view models for hidden SQL Server terminology.
-3. Write provider-neutral behavior tests for the current SQL Server workflows.
-4. Design focused provider interfaces and capability flags.
-5. Refactor connection-string creation and provider resolution first.
-6. Move one narrow workflow, such as table/column discovery, behind the provider boundary.
-7. Add PostgreSQL table and column discovery after the first SQL Server workflow has been successfully isolated.
+1. Add a test project and solution wiring, and establish baseline tests for SQL Server connect, database enumeration, table/column discovery, profiling, relationships, and exports.
+2. Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, T-SQL, and hidden SQL Server terminology in view models.
+3. Record required permissions and performance baselines for representative SQL Server fixtures.
+4. Design the smallest provider-neutral interfaces and capability flags needed for connection and table/column discovery.
+5. Move connection-string creation and database/table/column discovery behind a SQL Server provider implementation with DI resolution.
+6. Run the baseline suite and Gate 1 checks before broad extraction or PostgreSQL work.
+7. Add PostgreSQL table and column discovery only after the first SQL Server workflow has passed through the provider boundary without regression.
 
 ## Appendix A: Delivery Control Notes
 
@@ -573,6 +586,8 @@ Maintain a provider-specific limitations table with:
 - Last review date
 
 Do not ship hidden gaps. Any unsupported behavior must either be disabled in the UI with explanation or fail fast with a clear message.
+
+Backlog note: Add a Median statistic for date/time profiling in a future phase.
 
 ### A4. Version and tested-environment matrix
 
@@ -639,12 +654,52 @@ A provider should not move to "supported" without all of the following:
 
 #### A6.5 Practical first sequence
 
-1. Complete SQL Server provider extraction and regression baseline.
-2. Deliver PostgreSQL Tier 1 end-to-end from maintainer-owned testing.
-3. Run Oracle and MySQL pilot validations with partner teams.
-4. Promote each provider only after the evidence package is complete.
+1. Establish the SQL Server regression baseline and test-project wiring.
+2. Extract and prove connection plus table/column discovery behind the SQL Server provider boundary.
+3. Complete SQL Server provider extraction and pass Gate 1 without behavior regression.
+4. Add the provider-aware connection model and normalize the reporting pipeline.
+5. Pass Gate 2 and deliver PostgreSQL Tier 1 from maintainer-owned testing.
+6. Run Oracle and MySQL pilot validations with partner teams.
+7. Promote each provider only after the evidence package is complete.
 
 This approach allows progress without waiting for full database-lab access while preserving reliability and transparency.
+
+### A6.6 PostgreSQL Phase 2 manual verification checklist
+
+Use this checklist for the current PostgreSQL slice (connect, database listing, object browser, and column browser).
+
+1. Connection page
+   - Select **Database type = PostgreSQL**.
+   - Verify **Windows trusted authentication pass-through** is disabled.
+   - Verify the mode note explains PostgreSQL currently supports user name/password authentication.
+
+2. Connect with valid PostgreSQL credentials
+   - Enter `host` or `host:port`, plus user name and password.
+   - Click **Connect**.
+   - Expected result: navigation to **Databases** page with a captured-connection status message.
+
+3. Database listing
+   - Verify user databases are listed (templates excluded).
+   - Expected result: status text reports discovered database count.
+
+4. Object browser
+   - Select a database and click **View Objects**.
+   - Verify counts/lists populate for tables, views, functions, and stored procedures.
+   - Verify unsupported flows (scripts, profiling, reports, relationships, ERD) remain gated with explicit provider-aware messaging.
+
+5. Column browser
+   - Open a table from **Object Browser**.
+   - Verify columns load with ordinal, type, length, nullability, PK/index/FK indicators, and sortable headers.
+
+6. Negative checks
+   - Attempt submission without credentials for PostgreSQL.
+   - Expected result: connection does not proceed.
+   - Attempt forced Windows-auth selection (if posted manually).
+   - Expected result: server-side validation error that PostgreSQL supports user name/password only.
+
+7. Regression checks
+   - Repeat the SQL Server happy path (connect → database list → object browser → column browser).
+   - Expected result: no behavior regression versus Phase 1 baseline.
 
 ## Conclusion
 

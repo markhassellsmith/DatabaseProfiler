@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
+using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -63,7 +64,16 @@ public class IndexModel : PageModel
         {
             ViewModel = new SchemaBrowserViewModel();
             TableNames = new SelectList(Array.Empty<string>());
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.TableAndColumnDiscovery))
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} table and column discovery is not available in this release yet.";
             return;
         }
 
@@ -93,17 +103,32 @@ public class IndexModel : PageModel
         SortColumn = NormalizeSortColumn(SortColumn ?? connection.ColumnBrowserSortColumn);
         SortDescending ??= connection.ColumnBrowserSortDescending;
 
-        var discovery = await _schemaDiscoveryService.DiscoverColumnBrowserAsync(connection, SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName, cancellationToken);
-        ViewModel = discovery;
-        SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
-        SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
-        SelectedTableName = ViewModel.SelectedTableName;
-        TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
-        HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
+        try
+        {
+            var discovery = await _schemaDiscoveryService.DiscoverColumnBrowserAsync(connection, SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName, cancellationToken);
+            ViewModel = discovery;
+            SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
+            SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
+            SelectedTableName = ViewModel.SelectedTableName;
+            TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
+            HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
 
-        ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
-        HttpContext.Session.SetColumnBrowserSort(SortColumn, SortDescending.GetValueOrDefault());
-        StatusMessage = null;
+            ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
+            HttpContext.Session.SetColumnBrowserSort(SortColumn, SortDescending.GetValueOrDefault());
+            StatusMessage = null;
+        }
+        catch (DatabaseMetadataProviderException ex)
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            StatusMessage = ex.Message;
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = new SchemaBrowserViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            StatusMessage = ex.Message;
+        }
     }
 
     public bool IsActiveSortColumn(string columnName)

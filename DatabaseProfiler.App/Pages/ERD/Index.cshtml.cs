@@ -190,7 +190,15 @@ public class IndexModel : PageModel
         var connection = HttpContext.Session.GetConnection();
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
+            AvailableTables = [];
+            return;
+        }
+
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Erd))
+        {
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} ERD generation is not available in this release yet.";
             AvailableTables = [];
             return;
         }
