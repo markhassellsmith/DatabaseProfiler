@@ -24,6 +24,17 @@ public sealed class TableProfilingService
     {
         ArgumentNullException.ThrowIfNull(connection);
 
+        if (connection.ProviderType == DatabaseProviderType.PostgreSql)
+        {
+            return await PostgreSqlTableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                null,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
         if (string.IsNullOrWhiteSpace(connection.ServerName))
         {
             throw new InvalidOperationException("A server name is required before profiling can run.");
@@ -51,6 +62,17 @@ public sealed class TableProfilingService
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
+
+        if (connection.ProviderType == DatabaseProviderType.PostgreSql)
+        {
+            return await PostgreSqlTableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                tables,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
 
         if (string.IsNullOrWhiteSpace(connection.ServerName))
         {
@@ -136,6 +158,7 @@ public sealed class TableProfilingService
             SelectedTableSchemaName = selectedTable.SchemaName,
             ServerName = serverName,
             RowCount = selectedTable.RowCount,
+            ProfileScope = "Full table",
             Tables = tables
         };
     }
@@ -183,8 +206,8 @@ public sealed class TableProfilingService
                     DataType = reader.GetString(reader.GetOrdinal("DataType")),
 
                     // Common Profile Statistics
-                    RowsProfiled = await reader.IsDBNullAsync(reader.GetOrdinal("RowsProfiled"), cancellationToken) 
-                        ? null 
+                    RowsProfiled = await reader.IsDBNullAsync(reader.GetOrdinal("RowsProfiled"), cancellationToken)
+                        ? null
                         : reader.GetInt64(reader.GetOrdinal("RowsProfiled")),
                     NullCount = await reader.IsDBNullAsync(reader.GetOrdinal("NullCount"), cancellationToken)
                         ? string.Empty
@@ -223,10 +246,10 @@ public sealed class TableProfilingService
                     // Character Profile Statistics
                     MinLength = await reader.IsDBNullAsync(reader.GetOrdinal("MinLength"), cancellationToken)
                         ? null
-                        : reader.GetInt32(reader.GetOrdinal("MinLength")),
+                        : ReadStoredProcedureInt64AsInt(reader, "MinLength"),
                     MaxLengthObserved = await reader.IsDBNullAsync(reader.GetOrdinal("MaxLengthObserved"), cancellationToken)
                         ? null
-                        : reader.GetInt32(reader.GetOrdinal("MaxLengthObserved")),
+                        : ReadStoredProcedureInt64AsInt(reader, "MaxLengthObserved"),
                     AverageLength = await reader.IsDBNullAsync(reader.GetOrdinal("AverageLength"), cancellationToken)
                         ? null
                         : reader.GetDecimal(reader.GetOrdinal("AverageLength")),
@@ -246,7 +269,7 @@ public sealed class TableProfilingService
                         : reader.GetDateTime(reader.GetOrdinal("MaxDateValue")),
                     DateRangeDays = await reader.IsDBNullAsync(reader.GetOrdinal("DateRangeDays"), cancellationToken)
                         ? null
-                        : reader.GetInt32(reader.GetOrdinal("DateRangeDays")),
+                        : ReadStoredProcedureInt64AsInt(reader, "DateRangeDays"),
 
                     // Profile Metadata
                     ProfileNote = await reader.IsDBNullAsync(reader.GetOrdinal("ProfileNote"), cancellationToken)
@@ -256,7 +279,102 @@ public sealed class TableProfilingService
             }
         }
 
+        await reader.CloseAsync();
+        await EnrichMissingStoredProcedureCharacterProfilesAsync(sqlConnection, schemaName, tableName, profiles, cancellationToken);
+
         return profiles;
+    }
+
+    private static async Task EnrichMissingStoredProcedureCharacterProfilesAsync(
+        SqlConnection sqlConnection,
+        string schemaName,
+        string tableName,
+        IList<ColumnProfileModel> profiles,
+        CancellationToken cancellationToken)
+    {
+        if (profiles.Count == 0)
+        {
+            return;
+        }
+
+        await using var metadataCommand = sqlConnection.CreateCommand();
+        metadataCommand.CommandText = """
+            SELECT c.name AS ColumnName
+            FROM sys.tables t
+            INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
+            INNER JOIN sys.columns c ON c.object_id = t.object_id
+            INNER JOIN sys.types ty ON ty.user_type_id = c.system_type_id AND ty.user_type_id = ty.system_type_id
+            WHERE s.name = @SchemaName
+              AND t.name = @TableName
+              AND ty.name IN ('char', 'varchar', 'nchar', 'nvarchar', 'text', 'ntext')
+            ORDER BY c.column_id;
+            """;
+        metadataCommand.Parameters.Add(new SqlParameter("@SchemaName", System.Data.SqlDbType.NVarChar, 128) { Value = schemaName });
+        metadataCommand.Parameters.Add(new SqlParameter("@TableName", System.Data.SqlDbType.NVarChar, 128) { Value = tableName });
+
+        var stringColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var metadataReader = await metadataCommand.ExecuteReaderAsync(cancellationToken))
+        {
+            var columnNameOrdinal = metadataReader.GetOrdinal("ColumnName");
+            while (await metadataReader.ReadAsync(cancellationToken))
+            {
+                stringColumns.Add(metadataReader.GetString(columnNameOrdinal));
+            }
+        }
+
+        var targetProfiles = profiles
+            .Where(profile => stringColumns.Contains(profile.Name)
+                             && (!profile.MinLength.HasValue
+                                 || !profile.MaxLengthObserved.HasValue
+                                 || !profile.AverageLength.HasValue
+                                 || !profile.EmptyStringCount.HasValue
+                                 || !profile.WhitespaceOnlyCount.HasValue))
+            .OrderBy(profile => profile.Ordinal)
+            .ToList();
+
+        if (targetProfiles.Count == 0)
+        {
+            return;
+        }
+
+        var tableReference = $"{QuoteIdentifier(schemaName)}.{QuoteIdentifier(tableName)}";
+        var selectExpressions = new List<string>(targetProfiles.Count * 5);
+        for (var index = 0; index < targetProfiles.Count; index++)
+        {
+            var profile = targetProfiles[index];
+            var columnReference = QuoteIdentifier(profile.Name);
+            var stringValueExpression = $"CONVERT(nvarchar(max), {columnReference})";
+
+            selectExpressions.Add($"MIN(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier($"c_{index}_MinLength")}");
+            selectExpressions.Add($"MAX(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier($"c_{index}_MaxLength")}");
+            selectExpressions.Add($"AVG(CASE WHEN {columnReference} IS NOT NULL THEN CAST(LEN({stringValueExpression}) AS decimal(38, 10)) END) AS {QuoteIdentifier($"c_{index}_AverageLength")}");
+            selectExpressions.Add($"SUM(CASE WHEN {columnReference} IS NOT NULL AND {stringValueExpression} = N'' THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END) AS {QuoteIdentifier($"c_{index}_EmptyStringCount")}");
+            selectExpressions.Add($"SUM(CASE WHEN {columnReference} IS NOT NULL AND {stringValueExpression} <> N'' AND LTRIM(RTRIM({stringValueExpression})) = N'' THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END) AS {QuoteIdentifier($"c_{index}_WhitespaceOnlyCount")}");
+        }
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = $"""
+            SELECT
+                {string.Join(",\n                ", selectExpressions)}
+            FROM {tableReference};
+            """;
+        command.CommandTimeout = 300;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return;
+        }
+
+        for (var index = 0; index < targetProfiles.Count; index++)
+        {
+            var profile = targetProfiles[index];
+            profile.MinLength ??= ReadNullableInt(reader, $"c_{index}_MinLength");
+            profile.MaxLengthObserved ??= ReadNullableInt(reader, $"c_{index}_MaxLength");
+            profile.AverageLength ??= ReadNullableDecimal(reader, $"c_{index}_AverageLength");
+            profile.EmptyStringCount ??= ReadNullableLong(reader, $"c_{index}_EmptyStringCount");
+            profile.WhitespaceOnlyCount ??= ReadNullableLong(reader, $"c_{index}_WhitespaceOnlyCount");
+        }
     }
 
     private static async Task<List<SchemaTableModel>> LoadTablesAsync(
@@ -361,6 +479,7 @@ public sealed class TableProfilingService
                 c.column_id AS Ordinal,
                 c.name AS ColumnName,
                 ty.name AS SqlType,
+                baseTy.name AS BaseSqlType,
                 c.max_length AS MaxLength,
                 c.precision AS PrecisionValue,
                 c.scale AS ScaleValue
@@ -368,6 +487,7 @@ public sealed class TableProfilingService
             INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
             INNER JOIN sys.columns c ON c.object_id = t.object_id
             INNER JOIN sys.types ty ON ty.user_type_id = c.user_type_id
+            INNER JOIN sys.types baseTy ON baseTy.user_type_id = c.system_type_id AND baseTy.user_type_id = baseTy.system_type_id
             WHERE s.name = @SchemaName
               AND t.name = @TableName
             ORDER BY c.column_id;
@@ -379,6 +499,7 @@ public sealed class TableProfilingService
         var ordinalOrdinal = reader.GetOrdinal("Ordinal");
         var columnNameOrdinal = reader.GetOrdinal("ColumnName");
         var sqlTypeOrdinal = reader.GetOrdinal("SqlType");
+        var baseSqlTypeOrdinal = reader.GetOrdinal("BaseSqlType");
         var maxLengthOrdinal = reader.GetOrdinal("MaxLength");
         var precisionOrdinal = reader.GetOrdinal("PrecisionValue");
         var scaleOrdinal = reader.GetOrdinal("ScaleValue");
@@ -386,22 +507,26 @@ public sealed class TableProfilingService
         while (await reader.ReadAsync(cancellationToken))
         {
             var sqlType = reader.GetString(sqlTypeOrdinal);
+            var baseSqlType = reader.GetString(baseSqlTypeOrdinal);
             var maxLength = reader.GetInt16(maxLengthOrdinal);
             var precision = reader.GetByte(precisionOrdinal);
             var scale = reader.GetByte(scaleOrdinal);
 
             columns.Add(new ColumnMetadataModel
             {
-                DataType = GetDataTypeDisplay(sqlType, maxLength, precision, scale),
-                IncludeAverage = IsAverageSupported(sqlType),
-                IncludeCountDistinct = IsCountDistinctSupported(sqlType),
-                IncludeFrequency = IsFrequencySupported(sqlType),
-                IncludeMinMax = IsMinMaxSupported(sqlType),
-                IncludeStandardDeviation = IsStandardDeviationSupported(sqlType),
+                DataType = GetDataTypeDisplay(baseSqlType, maxLength, precision, scale),
+                IncludeAverage = IsAverageSupported(baseSqlType),
+                IncludeCountDistinct = IsCountDistinctSupported(baseSqlType),
+                IncludeFrequency = IsFrequencySupported(baseSqlType),
+                IncludeMinMax = IsMinMaxSupported(baseSqlType),
+                IncludeStandardDeviation = IsStandardDeviationSupported(baseSqlType),
+                IncludeCharacterLength = IsStringType(baseSqlType),
+                IsTemporal = IsTemporalType(baseSqlType),
                 MaxLength = maxLength,
                 Name = reader.GetString(columnNameOrdinal),
                 Ordinal = reader.GetInt32(ordinalOrdinal),
-                SqlType = sqlType
+                SqlType = baseSqlType,
+                UserDefinedSqlType = sqlType
             });
         }
 
@@ -555,8 +680,22 @@ public sealed class TableProfilingService
 
         if (column.IncludeMinMax)
         {
-            profile.MinValue = ReadFormattedValue(reader, GetMetricAlias(column.Ordinal, "MinValue"));
-            profile.MaxValue = ReadFormattedValue(reader, GetMetricAlias(column.Ordinal, "MaxValue"));
+            var minRawValue = ReadValue(reader, GetMetricAlias(column.Ordinal, "MinValue"));
+            var maxRawValue = ReadValue(reader, GetMetricAlias(column.Ordinal, "MaxValue"));
+
+            profile.MinValue = FormatValue(minRawValue);
+            profile.MaxValue = FormatValue(maxRawValue);
+
+            if (column.IsTemporal)
+            {
+                profile.MinDateValue = minRawValue as DateTime?;
+                profile.MaxDateValue = maxRawValue as DateTime?;
+
+                if (profile.MinDateValue.HasValue && profile.MaxDateValue.HasValue)
+                {
+                    profile.DateRangeDays = (int)(profile.MaxDateValue.Value.Date - profile.MinDateValue.Value.Date).TotalDays;
+                }
+            }
         }
 
         if (column.IncludeAverage)
@@ -567,6 +706,15 @@ public sealed class TableProfilingService
         if (column.IncludeStandardDeviation)
         {
             profile.StandardDeviation = ReadFormattedValue(reader, GetMetricAlias(column.Ordinal, "StandardDeviation"));
+        }
+
+        if (column.IncludeCharacterLength)
+        {
+            profile.MinLength = ReadNullableInt(reader, GetMetricAlias(column.Ordinal, "MinLength"));
+            profile.MaxLengthObserved = ReadNullableInt(reader, GetMetricAlias(column.Ordinal, "MaxLength"));
+            profile.AverageLength = ReadNullableDecimal(reader, GetMetricAlias(column.Ordinal, "AverageLength"));
+            profile.EmptyStringCount = ReadNullableLong(reader, GetMetricAlias(column.Ordinal, "EmptyStringCount"));
+            profile.WhitespaceOnlyCount = ReadNullableLong(reader, GetMetricAlias(column.Ordinal, "WhitespaceOnlyCount"));
         }
     }
 
@@ -583,6 +731,12 @@ public sealed class TableProfilingService
             var averageAlias = GetMetricAlias(column.Ordinal, "AverageValue");
             var maxAlias = GetMetricAlias(column.Ordinal, "MaxValue");
             var standardDeviationAlias = GetMetricAlias(column.Ordinal, "StandardDeviation");
+            var minLengthAlias = GetMetricAlias(column.Ordinal, "MinLength");
+            var maxLengthAlias = GetMetricAlias(column.Ordinal, "MaxLength");
+            var averageLengthAlias = GetMetricAlias(column.Ordinal, "AverageLength");
+            var emptyStringCountAlias = GetMetricAlias(column.Ordinal, "EmptyStringCount");
+            var whitespaceOnlyCountAlias = GetMetricAlias(column.Ordinal, "WhitespaceOnlyCount");
+            var stringValueExpression = $"CONVERT(nvarchar(max), {columnReference})";
 
             selectExpressions.Add($"COALESCE(SUM(CASE WHEN {columnReference} IS NULL THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END), 0) AS {QuoteIdentifier(nullCountAlias)}");
             selectExpressions.Add(column.IncludeCountDistinct
@@ -600,6 +754,21 @@ public sealed class TableProfilingService
             selectExpressions.Add(column.IncludeStandardDeviation
                 ? $"STDEV(CASE WHEN {columnReference} IS NOT NULL THEN CAST({columnReference} AS float) END) AS {QuoteIdentifier(standardDeviationAlias)}"
                 : $"NULL AS {QuoteIdentifier(standardDeviationAlias)}");
+            selectExpressions.Add(column.IncludeCharacterLength
+                ? $"MIN(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier(minLengthAlias)}"
+                : $"NULL AS {QuoteIdentifier(minLengthAlias)}");
+            selectExpressions.Add(column.IncludeCharacterLength
+                ? $"MAX(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier(maxLengthAlias)}"
+                : $"NULL AS {QuoteIdentifier(maxLengthAlias)}");
+            selectExpressions.Add(column.IncludeCharacterLength
+                ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN CAST(LEN({stringValueExpression}) AS decimal(38, 10)) END) AS {QuoteIdentifier(averageLengthAlias)}"
+                : $"NULL AS {QuoteIdentifier(averageLengthAlias)}");
+            selectExpressions.Add(column.IncludeCharacterLength
+                ? $"SUM(CASE WHEN {columnReference} IS NOT NULL AND {stringValueExpression} = N'' THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END) AS {QuoteIdentifier(emptyStringCountAlias)}"
+                : $"NULL AS {QuoteIdentifier(emptyStringCountAlias)}");
+            selectExpressions.Add(column.IncludeCharacterLength
+                ? $"SUM(CASE WHEN {columnReference} IS NOT NULL AND {stringValueExpression} <> N'' AND LTRIM(RTRIM({stringValueExpression})) = N'' THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END) AS {QuoteIdentifier(whitespaceOnlyCountAlias)}"
+                : $"NULL AS {QuoteIdentifier(whitespaceOnlyCountAlias)}");
         }
 
         return $"""
@@ -649,7 +818,86 @@ public sealed class TableProfilingService
     private static int? ReadNullableInt(SqlDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : reader.GetInt32(ordinal);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            short shortValue => shortValue,
+            long longValue => checked((int)longValue),
+            decimal decimalValue => checked((int)decimalValue),
+            _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static int? ReadStoredProcedureInt64AsInt(SqlDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            short shortValue => shortValue,
+            long longValue => checked((int)longValue),
+            decimal decimalValue => checked((int)decimalValue),
+            double doubleValue => checked((int)doubleValue),
+            float floatValue => checked((int)floatValue),
+            _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static long? ReadNullableLong(SqlDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            long longValue => longValue,
+            int intValue => intValue,
+            short shortValue => shortValue,
+            decimal decimalValue => (long)decimalValue,
+            _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static decimal? ReadNullableDecimal(SqlDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            decimal decimalValue => decimalValue,
+            double doubleValue => (decimal)doubleValue,
+            float floatValue => (decimal)floatValue,
+            int intValue => intValue,
+            long longValue => longValue,
+            _ => Convert.ToDecimal(value, CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static object? ReadValue(SqlDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal);
     }
 
     private static string ReadFormattedValue(SqlDataReader reader, string columnName)
@@ -677,6 +925,22 @@ public sealed class TableProfilingService
     private static string FormatValue(SqlDataReader reader, string columnName)
     {
         return ReadFormattedValue(reader, columnName);
+    }
+
+    private static string FormatValue(object? value)
+    {
+        return value switch
+        {
+            null => string.Empty,
+            DateTime dateTime => dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+            TimeSpan timeSpan => timeSpan.ToString(),
+            decimal decimalValue => decimalValue.ToString(CultureInfo.InvariantCulture),
+            double doubleValue => doubleValue.ToString(CultureInfo.InvariantCulture),
+            float floatValue => floatValue.ToString(CultureInfo.InvariantCulture),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty,
+            _ => value.ToString() ?? string.Empty
+        };
     }
 
     private static string ReadStoredProcedureMetric(SqlDataReader reader, string metricColumnName, string fallbackMetricColumnName)
@@ -999,6 +1263,10 @@ public sealed class TableProfilingService
 
         public bool IncludeStandardDeviation { get; set; }
 
+        public bool IncludeCharacterLength { get; set; }
+
+        public bool IsTemporal { get; set; }
+
         public string Name { get; init; } = string.Empty;
 
         public short MaxLength { get; init; }
@@ -1006,6 +1274,8 @@ public sealed class TableProfilingService
         public int Ordinal { get; init; }
 
         public string SqlType { get; init; } = string.Empty;
+
+        public string UserDefinedSqlType { get; init; } = string.Empty;
     }
 
 }
