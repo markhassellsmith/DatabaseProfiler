@@ -62,6 +62,10 @@ public sealed class SchemaColumnModel
 
     public string? TableName { get; set; }
 
+    public string? UdtSchemaName { get; set; }
+
+    public string? UdtName { get; set; }
+
     // Data Type Attributes
     public int? MaxLength { get; set; }
 

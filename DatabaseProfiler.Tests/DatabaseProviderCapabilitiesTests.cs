@@ -22,10 +22,11 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.TableAndColumnDiscovery));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ObjectBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ScriptBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Profiling));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.ScriptExport));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Relationships));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Erd));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Reporting));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Reporting));
 
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Reporting));

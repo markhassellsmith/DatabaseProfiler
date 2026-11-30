@@ -24,6 +24,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Profiling
+                or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Relationships
                 or DatabaseFeature.Erd,
