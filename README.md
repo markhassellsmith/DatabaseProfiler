@@ -2,7 +2,7 @@
 
 A web-based Microsoft SQL Server database schema and data profiling tool that helps database administrators, developers, and analysts quickly understand database structure, generate schema scripts, and analyze data quality.
 
-Note:  This application is being extended (work-in-progress) to include other database providers:  PostGres SQL, MySQL, Oracle, and DB2.  Please check back soon for more capabilities.
+**Note:  This application is being extended (work-in-progress) to include other database providers:  PostGres SQL, MySQL, Oracle, and DB2.  Please check back soon for more capabilities.**
 
 ## Overview
 
