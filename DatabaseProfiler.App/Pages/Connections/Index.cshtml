@@ -13,7 +13,7 @@
             <div class="mb-3">
                 <label asp-for="Input.ProviderType" class="form-label">Database type</label>
                 <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
-                <div class="form-text">SQL Server and PostgreSQL are available now. Additional providers will be enabled in upcoming phases.</div>
+                <div class="form-text">SQL Server, PostgreSQL, and MySQL are available now. Additional providers will be enabled in upcoming phases.</div>
             </div>
             <div class="mb-3">
                 <label asp-for="Input.ServerName" class="form-label">Server Name</label>
@@ -59,6 +59,7 @@
             const windowsTrustedValue = 'WindowsTrustedPassThrough';
             const userNamePasswordValue = 'SqlServer';
             const postgreSqlValue = 'PostgreSql';
+            const mySqlValue = 'MySql';
             const connectionFields = connectionForm.querySelectorAll('input, select');
 
             const updateConnectionState = () => {
@@ -82,20 +83,22 @@
             };
 
             function applyProviderAuthenticationRules() {
-                const isPostgreSql = providerType && providerType.value === postgreSqlValue;
+                const selectedProvider = providerType ? providerType.value : '';
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
 
                 if (windowsOption) {
-                    windowsOption.disabled = isPostgreSql;
+                    windowsOption.disabled = isPasswordOnlyProvider;
                 }
 
-                if (isPostgreSql && authMethod.value === windowsTrustedValue) {
+                if (isPasswordOnlyProvider && authMethod.value === windowsTrustedValue) {
                     authMethod.value = userNamePasswordValue;
                 }
             }
 
             function toggleCredentialFields() {
-                const isPostgreSql = providerType && providerType.value === postgreSqlValue;
+                const selectedProvider = providerType ? providerType.value : '';
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
                 credentialFields.classList.toggle('d-none', useWindowsTrusted);
@@ -104,8 +107,9 @@
                 password.disabled = useWindowsTrusted;
 
                 if (note) {
-                    if (isPostgreSql) {
-                        note.innerHTML = 'PostgreSQL currently supports <em>user name/password authentication</em> only.';
+                    if (isPasswordOnlyProvider) {
+                        const providerLabel = selectedProvider === mySqlValue ? 'MySQL' : 'PostgreSQL';
+                        note.innerHTML = `${providerLabel} currently supports <em>user name/password authentication</em> only.`;
                     } else {
                         note.innerHTML = useWindowsTrusted
                             ? 'Windows trusted authentication pass-through is selected.'

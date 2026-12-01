@@ -47,10 +47,11 @@ public class IndexModel : PageModel
             return Page();
         }
 
-        if (Input.ProviderType == DatabaseProviderType.PostgreSql
+        if ((Input.ProviderType == DatabaseProviderType.PostgreSql || Input.ProviderType == DatabaseProviderType.MySql)
             && Input.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough)
         {
-            ModelState.AddModelError(nameof(Input.AuthenticationMethod), "PostgreSQL currently supports user name/password authentication only.");
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(Input.ProviderType);
+            ModelState.AddModelError(nameof(Input.AuthenticationMethod), $"{providerName} currently supports user name/password authentication only.");
             return Page();
         }
 
@@ -106,9 +107,10 @@ public class IndexModel : PageModel
         {
             new SelectListItem("SQL Server", DatabaseProviderType.SqlServer.ToString()),
             new SelectListItem("PostgreSQL", DatabaseProviderType.PostgreSql.ToString()),
+            new SelectListItem("MySQL", DatabaseProviderType.MySql.ToString()),
             new SelectListItem("Oracle (coming soon)", DatabaseProviderType.Oracle.ToString()) { Disabled = true },
-            new SelectListItem("MySQL (coming soon)", DatabaseProviderType.MySql.ToString()) { Disabled = true },
-            new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true }
+            new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true },
+            new SelectListItem("IBM Db2 (coming soon)", DatabaseProviderType.IBMDb2.ToString()) { Disabled = true }
         };
 
         return new SelectList(providers, "Value", "Text", DatabaseProviderType.SqlServer.ToString());

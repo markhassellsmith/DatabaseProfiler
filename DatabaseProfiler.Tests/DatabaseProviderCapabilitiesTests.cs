@@ -28,9 +28,17 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Erd));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.PostgreSql, DatabaseFeature.Reporting));
 
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.DatabaseListing));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.TableAndColumnDiscovery));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.ScriptBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Relationships));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Profiling));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Reporting));
+
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ObjectBrowser));
     }
 
     [TestMethod]
@@ -41,5 +49,6 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.AreEqual("Oracle", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.Oracle));
         Assert.AreEqual("MySQL", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.MySql));
         Assert.AreEqual("SQLite", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.Sqlite));
+        Assert.AreEqual("IBM Db2", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.IBMDb2));
     }
 }

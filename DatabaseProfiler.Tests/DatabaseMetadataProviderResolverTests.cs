@@ -12,7 +12,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsSqlServerProvider_ForSqlServerProviderType()
     {
         var sqlServerProvider = new SqlServerMetadataProvider();
-        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider());
+        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider(), new MySqlMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.SqlServer
@@ -27,7 +27,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsPostgreSqlProvider_ForPostgreSqlProviderType()
     {
         var postgreSqlProvider = new PostgreSqlMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider);
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider, new MySqlMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.PostgreSql
@@ -39,9 +39,24 @@ public sealed class DatabaseMetadataProviderResolverTests
     }
 
     [TestMethod]
+    public void Resolve_ReturnsMySqlProvider_ForMySqlProviderType()
+    {
+        var mySqlProvider = new MySqlMetadataProvider();
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), mySqlProvider);
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.MySql
+        };
+
+        var provider = resolver.Resolve(connection);
+
+        Assert.AreSame(mySqlProvider, provider);
+    }
+
+    [TestMethod]
     public void Resolve_ThrowsForUnsupportedProviderType()
     {
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = (DatabaseProviderType)999
@@ -57,15 +72,18 @@ public sealed class DatabaseMetadataProviderResolverTests
         }
     }
 
-    private static DatabaseMetadataProviderResolver CreateResolver(SqlServerMetadataProvider sqlServerProvider, PostgreSqlMetadataProvider postgreSqlProvider)
+    private static DatabaseMetadataProviderResolver CreateResolver(
+        SqlServerMetadataProvider sqlServerProvider,
+        PostgreSqlMetadataProvider postgreSqlProvider,
+        MySqlMetadataProvider mySqlProvider)
     {
         var placeholders = new[]
         {
             new NotYetImplementedMetadataProvider(DatabaseProviderType.Oracle),
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.MySql),
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite)
+            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite),
+            new NotYetImplementedMetadataProvider(DatabaseProviderType.IBMDb2)
         };
 
-        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, placeholders);
+        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, mySqlProvider, placeholders);
     }
 }

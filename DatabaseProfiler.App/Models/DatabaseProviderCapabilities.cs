@@ -30,8 +30,13 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Relationships
                 or DatabaseFeature.Erd,
             DatabaseProviderType.Oracle => false,
-            DatabaseProviderType.MySql => false,
+            DatabaseProviderType.MySql => feature is DatabaseFeature.DatabaseListing
+                or DatabaseFeature.TableAndColumnDiscovery
+                or DatabaseFeature.ObjectBrowser
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Relationships,
             DatabaseProviderType.Sqlite => false,
+            DatabaseProviderType.IBMDb2 => false,
             _ => false
         };
     }
@@ -45,6 +50,7 @@ public static class DatabaseProviderCapabilities
             DatabaseProviderType.Oracle => "Oracle",
             DatabaseProviderType.MySql => "MySQL",
             DatabaseProviderType.Sqlite => "SQLite",
+            DatabaseProviderType.IBMDb2 => "IBM Db2",
             _ => providerType.ToString()
         };
     }

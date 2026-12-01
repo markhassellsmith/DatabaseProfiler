@@ -7,15 +7,18 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
 {
     private readonly SqlServerMetadataProvider _sqlServerProvider;
     private readonly PostgreSqlMetadataProvider _postgreSqlProvider;
+    private readonly MySqlMetadataProvider _mySqlProvider;
     private readonly IReadOnlyDictionary<DatabaseProviderType, NotYetImplementedMetadataProvider> _notImplementedProviders;
 
     public DatabaseMetadataProviderResolver(
         SqlServerMetadataProvider sqlServerProvider,
         PostgreSqlMetadataProvider postgreSqlProvider,
+        MySqlMetadataProvider mySqlProvider,
         IEnumerable<NotYetImplementedMetadataProvider> notImplementedProviders)
     {
         _sqlServerProvider = sqlServerProvider;
         _postgreSqlProvider = postgreSqlProvider;
+        _mySqlProvider = mySqlProvider;
         _notImplementedProviders = notImplementedProviders.ToDictionary(provider => provider.ProviderType);
     }
 
@@ -31,6 +34,11 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         if (connection.ProviderType == DatabaseProviderType.PostgreSql)
         {
             return _postgreSqlProvider;
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.MySql)
+        {
+            return _mySqlProvider;
         }
 
         if (_notImplementedProviders.TryGetValue(connection.ProviderType, out var notImplementedProvider))

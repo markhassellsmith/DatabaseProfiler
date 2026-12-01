@@ -182,7 +182,7 @@ The following locations were verified on 28 November 2026. Package links, rather
 | MySQL, Oracle vendor alternative | `MySql.Data` | [NuGet](https://www.nuget.org/packages/MySql.Data/) | `dotnet add package MySql.Data` | Oracle's official MySQL Connector/NET. Evaluate rather than combine with `MySqlConnector`; the two packages expose overlapping connection types and should have one explicit winner for the product. |
 | MariaDB | `MySqlConnector` | [NuGet](https://www.nuget.org/packages/MySqlConnector) · [Supported servers](https://mysqlconnector.net/) | `dotnet add package MySqlConnector` | Uses the MySQL wire protocol. Test MariaDB-specific catalog, DDL, generated-column, and routine behavior separately rather than assuming it is identical to MySQL. |
 | SQLite | `Microsoft.Data.Sqlite` | [NuGet](https://www.nuget.org/packages/Microsoft.Data.Sqlite) · [Microsoft documentation](https://learn.microsoft.com/dotnet/standard/data/sqlite/) | `dotnet add package Microsoft.Data.Sqlite` | Useful for local development, demonstrations, and contract testing. It does not represent server-database schemas well enough to be the only test provider. |
-| IBM Db2 | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) | `dotnet add package Net.IBM.Data.Db2` | Secondary, vendor-specific option. Some IBM packages are platform-specific, and current licensing and Db2 Connect requirements must be reviewed before adoption. |
+| IBM Db2 LUW | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) · [IBM Community Edition](https://www.ibm.com/products/db2-database/developer) | `dotnet add package Net.IBM.Data.Db2` | Practical third-party relational provider. Focus initial support on Db2 LUW (Linux/UNIX/Windows). The Windows Community Edition is free for development, testing, learning, and small-production use, with a 16 GB memory and 4-core limit. Db2 i and Db2 for z/OS are separate targets. Review IBM's current license terms and Db2 Connect requirements. |
 | SAP HANA | SAP HANA ADO.NET provider included with the SAP HANA client | [SAP HANA .NET provider documentation](https://help.sap.com/docs/HANA_CLOUD_DATABASE/f1b440ded6144a54ada97ff95dac7adf/bd3548f9c00845849fe4d883148974d1.html) | Install/select the .NET Core provider through the SAP HANA client installation | A native-client dependency differs from NuGet-only providers and must be packaged and verified for each deployment platform. |
 | Snowflake | `Snowflake.Data` | [NuGet](https://www.nuget.org/packages/Snowflake.Data/) | `dotnet add package Snowflake.Data` | Potential future data-warehouse provider, not a direct substitute for relational schema profiling until warehouse-specific semantics are designed. |
 | ODBC-compatible databases | `System.Data.Odbc` plus the database's native ODBC driver | [NuGet](https://www.nuget.org/packages/System.Data.Odbc/) | `dotnet add package System.Data.Odbc` | Fallback only. Installing the NuGet package is not enough: a matching 64-bit ODBC driver and configuration must exist on every deployment host. ODBC still requires database-specific discovery SQL. |
@@ -243,9 +243,22 @@ Recommended first new provider because it provides meaningful architectural proo
 - Explicit relationship reports
 - Basic table DDL export where safe
 
-### 3. Oracle Database
+### 3. IBM Db2 LUW
 
-Implement after the connection and schema model has been proven. Oracle should support:
+IBM Db2 is practical as a provider after PostgreSQL parity is stable. Start with Db2 LUW only:
+
+- Use `Net.IBM.Data.Db2`, the IBM ADO.NET provider available for modern .NET.
+- Support Windows, Linux, and other LUW deployments according to the provider's platform package and native dependencies.
+- Begin with database/schema selection, catalog discovery, tables, views, columns, constraints, relationships, profiling, script export, and Excel reporting.
+- Use Db2 catalog views such as `SYSCAT.TABLES`, `SYSCAT.COLUMNS`, and related constraint/routine views.
+- Account for Db2 identifier rules, double-quoted identifiers, schemas, native data types, identity/generated columns, sequences, and Db2-specific DDL.
+- Treat Db2 i and Db2 for z/OS as separate future targets rather than assuming catalog and connection behavior is identical.
+
+A suitable first validation environment is IBM Db2 Community Edition on Windows or Docker. Community Edition is free and full-featured for small workloads, with IBM's 16 GB memory and 4-core limits.
+
+### 4. Oracle Database
+
+Implement after the Db2 LUW connection and schema model has been proven. Oracle should support:
 
 - Host, port, service name, and authentication options
 - Schema/user-oriented metadata discovery
@@ -256,11 +269,11 @@ Implement after the connection and schema model has been proven. Oracle should s
 
 Oracle DDL export and package/procedure support should be scheduled separately from basic browsing and reporting if they substantially increase scope.
 
-### 4. MySQL and MariaDB
+### 5. MySQL and MariaDB
 
 These databases can share much of a MySQL-family implementation but should retain separate provider identities or capability profiles if version-specific behavior matters.
 
-### 5. SQLite
+### 6. SQLite
 
 SQLite is strategically useful as a lightweight provider for development and automated integration tests. Its operational model differs from server databases, so it should not drive server-oriented abstractions by itself.
 
@@ -333,7 +346,18 @@ Exit criteria: a provider can be selected and validated through one consistent c
 
 Exit criteria: a user can connect to PostgreSQL, browse schema information, profile selected tables, and generate the supported reports without changing common services.
 
-### Phase 5: Oracle provider
+### Phase 5: IBM Db2 LUW provider
+
+- Add and isolate `Net.IBM.Data.Db2` and the required platform package.
+- Start with Db2 LUW; do not infer Db2 i or Db2 for z/OS support.
+- Discover databases and schemas using Db2 catalog views and the deployment's privilege model.
+- Map Db2 native types, identity/generated columns, sequences, constraints, routines, and views.
+- Implement provider-specific quoting, profiling, relationship discovery, and native/reconstructed DDL export.
+- Add integration tests against Db2 Community Edition or a controlled Db2 LUW instance.
+
+Exit criteria: supported Db2 LUW workflows meet the same SQL Server/PostgreSQL product-level contract and use provider-specific metadata and SQL correctly.
+
+### Phase 6: Oracle provider
 
 - Add and isolate the Oracle managed connector.
 - Define service-name, SID, and schema connection options only if all are intentionally supported.
@@ -344,7 +368,7 @@ Exit criteria: a user can connect to PostgreSQL, browse schema information, prof
 
 Exit criteria: supported Oracle workflows meet the same product-level contract as SQL Server and PostgreSQL.
 
-### Phase 6: Additional providers and hardening
+### Phase 7: Additional providers and hardening
 
 - Add MySQL/MariaDB if product demand justifies the maintenance burden.
 - Add SQLite for local demonstrations and lightweight tests if useful.

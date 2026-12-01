@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery.Providers;
@@ -305,6 +307,11 @@ public sealed class SchemaDiscoveryService
         }
 
         var normalizedScript = script.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        normalizedScript = normalizedScript.Replace("\\r\\n", "\n", StringComparison.Ordinal)
+            .Replace("\\n", "\n", StringComparison.Ordinal)
+            .Replace("\\t", "\t", StringComparison.Ordinal);
+        normalizedScript = FormatSqlLinesForDisplay(normalizedScript);
+
         var lines = normalizedScript.Split('\n');
         var items = new List<ScriptLineModel>(lines.Length);
 
@@ -318,5 +325,150 @@ public sealed class SchemaDiscoveryService
         }
 
         return items;
+    }
+
+    private static string FormatSqlLinesForDisplay(string script)
+    {
+        return string.Join('\n', script.Split('\n').Select(line =>
+            Regex.IsMatch(line, "\\bSELECT\\b.*\\bFROM\\b|\\bFROM\\b.*\\b(?:JOIN|WHERE|ORDER\\s+BY|GROUP\\s+BY)\\b", RegexOptions.IgnoreCase)
+                ? FormatSingleLineSqlForDisplay(line)
+                : line));
+    }
+
+    private static string FormatSingleLineSqlForDisplay(string script)
+    {
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            return string.Empty;
+        }
+
+        var formatted = Regex.Replace(script.Trim(), "\\s+", " ");
+
+        string[] breakKeywords =
+        [
+            "CREATE OR REPLACE VIEW",
+            "CREATE VIEW",
+            "AS SELECT",
+            "SELECT",
+            "ORDER BY",
+            "GROUP BY",
+            "LEFT JOIN",
+            "RIGHT JOIN",
+            "INNER JOIN",
+            "FULL JOIN",
+            "CROSS JOIN",
+            "JOIN",
+            "FROM",
+            "WHERE",
+            "HAVING",
+            "UNION ALL",
+            "UNION",
+            "LIMIT"
+        ];
+
+        foreach (var keyword in breakKeywords)
+        {
+            var pattern = keyword == "JOIN"
+                ? "(?<!\\n)(?<!LEFT )(?<!RIGHT )(?<!FULL )(?<!INNER )(?<!CROSS )\\bJOIN\\b"
+                : $"(?<!\\n)\\b{Regex.Escape(keyword)}\\b";
+
+            formatted = Regex.Replace(
+                formatted,
+                pattern,
+                match => $"\n{match.Value}",
+                RegexOptions.IgnoreCase);
+        }
+
+        formatted = SplitSelectListForDisplay(formatted);
+        formatted = Regex.Replace(formatted, "\\n+", "\n").Trim();
+        return formatted;
+    }
+
+    private static string SplitSelectListForDisplay(string formatted)
+    {
+        var selectMatch = Regex.Match(formatted, "\\bSELECT\\b", RegexOptions.IgnoreCase);
+        var fromMatch = Regex.Match(formatted, "\\bFROM\\b", RegexOptions.IgnoreCase);
+
+        if (!selectMatch.Success || !fromMatch.Success || fromMatch.Index <= selectMatch.Index)
+        {
+            return formatted;
+        }
+
+        var selectStart = selectMatch.Index + selectMatch.Length;
+        var selectList = formatted[selectStart..fromMatch.Index].Trim();
+        if (!selectList.Contains(','))
+        {
+            return formatted;
+        }
+
+        var splitList = SplitTopLevelCommas(selectList);
+        return string.Concat(
+            formatted[..selectStart],
+            "\n    ",
+            splitList,
+            "\n",
+            formatted[fromMatch.Index..]);
+    }
+
+    private static string SplitTopLevelCommas(string selectList)
+    {
+        var result = new StringBuilder(selectList.Length + 32);
+        var parenthesisDepth = 0;
+        char? quote = null;
+
+        for (var index = 0; index < selectList.Length; index++)
+        {
+            var current = selectList[index];
+
+            if (quote.HasValue)
+            {
+                result.Append(current);
+
+                if (current == quote.Value)
+                {
+                    if (index + 1 < selectList.Length && selectList[index + 1] == quote.Value)
+                    {
+                        result.Append(selectList[++index]);
+                    }
+                    else if (index == 0 || selectList[index - 1] != '\\')
+                    {
+                        quote = null;
+                    }
+                }
+
+                continue;
+            }
+
+            if (current is '\'' or '"' or '`')
+            {
+                quote = current;
+                result.Append(current);
+                continue;
+            }
+
+            switch (current)
+            {
+                case '(':
+                    parenthesisDepth++;
+                    result.Append(current);
+                    break;
+                case ')':
+                    parenthesisDepth = Math.Max(0, parenthesisDepth - 1);
+                    result.Append(current);
+                    break;
+                case ',' when parenthesisDepth == 0:
+                    result.Append(",\n    ");
+                    while (index + 1 < selectList.Length && char.IsWhiteSpace(selectList[index + 1]))
+                    {
+                        index++;
+                    }
+                    break;
+                default:
+                    result.Append(current);
+                    break;
+            }
+        }
+
+        return result.ToString();
     }
 }

@@ -6,5 +6,6 @@ public enum DatabaseProviderType
     PostgreSql,
     Oracle,
     MySql,
-    Sqlite
+    Sqlite,
+    IBMDb2
 }
