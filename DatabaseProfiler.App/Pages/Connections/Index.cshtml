@@ -8,16 +8,27 @@
 
 <div class="row">
     <div class="col-md-8">
-        <form method="post" class="card card-body shadow-sm" id="connectionForm">
+        <form method="post" enctype="multipart/form-data" class="card card-body shadow-sm" id="connectionForm">
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
             <div class="mb-3">
                 <label asp-for="Input.ProviderType" class="form-label">Database type</label>
                 <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
-                <div class="form-text">SQL Server, PostgreSQL, MySQL, and IBM Db2 are available now. Microsoft Access, Oracle, and SQLite are planned for upcoming phases.</div>
+                <div class="form-text">SQL Server, PostgreSQL, MySQL, IBM Db2, and Microsoft Access (.mdb/.accdb) are available now. Oracle and SQLite are planned for upcoming phases.</div>
             </div>
-            <div class="mb-3">
+            <div class="mb-3" id="serverNameGroup">
                 <label asp-for="Input.ServerName" class="form-label">Server Name</label>
                 <input asp-for="Input.ServerName" class="form-control" id="serverName" />
+                <div class="form-text">For Microsoft Access, this input is replaced by a Browse-only file selector.</div>
+            </div>
+
+            <div class="mb-3 d-none" id="accessFileGroup">
+                <label class="form-label">Database File</label>
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <button type="button" class="btn btn-outline-secondary" id="browseAccessFileButton">Browse...</button>
+                    <span class="text-muted" id="selectedAccessFileName" data-existing-file-name="@Model.AccessSelectedFileName">@(string.IsNullOrWhiteSpace(Model.AccessSelectedFileName) ? "No file selected." : $"Selected file: {Model.AccessSelectedFileName}")</span>
+                </div>
+                <input class="d-none" type="file" id="accessFilePicker" name="AccessDatabaseFile" accept=".mdb,.accdb" />
+                <div class="form-text" id="accessPathSecurityHint">The selected file name is shown here. Full local paths are hidden by browser security.</div>
             </div>
             <div class="mb-3">
                 <label asp-for="Input.AuthenticationMethod" class="form-label">Authentication Method</label>
@@ -56,11 +67,20 @@
             const password = document.getElementById('password');
             const note = document.getElementById('connectionModeNote');
             const connectButton = document.getElementById('connectButton');
+            const serverNameGroup = document.getElementById('serverNameGroup');
+            const accessFileGroup = document.getElementById('accessFileGroup');
+            const selectedAccessFileName = document.getElementById('selectedAccessFileName');
+            const browseAccessFileButton = document.getElementById('browseAccessFileButton');
+            const accessFilePicker = document.getElementById('accessFilePicker');
             const windowsTrustedValue = 'WindowsTrustedPassThrough';
             const userNamePasswordValue = 'SqlServer';
             const postgreSqlValue = 'PostgreSql';
             const mySqlValue = 'MySql';
             const ibmDb2Value = 'IBMDb2';
+            const microsoftAccessValue = 'MicrosoftAccess';
+            let persistedAccessFileName = selectedAccessFileName && selectedAccessFileName.dataset
+                ? (selectedAccessFileName.dataset.existingFileName || '')
+                : '';
             const connectionFields = connectionForm.querySelectorAll('input, select');
 
             const updateConnectionState = () => {
@@ -68,12 +88,15 @@
                     return;
                 }
 
+                const selectedProvider = providerType ? providerType.value : '';
+                const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const useWindowsTrusted = authMethod && authMethod.value === windowsTrustedValue;
                 const hasServerName = serverName.value.trim().length > 0;
+                const hasSelectedAccessFile = accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0;
                 const hasUserName = userName ? userName.value.trim().length > 0 : false;
                 const hasPassword = password ? password.value.trim().length > 0 : false;
                 const isReady = useWindowsTrusted
-                    ? hasServerName
+                    ? (isAccessProvider ? (hasSelectedAccessFile || hasServerName) : hasServerName)
                     : hasServerName && hasUserName && hasPassword;
 
                 connectButton.disabled = !isReady;
@@ -86,26 +109,55 @@
             function applyProviderAuthenticationRules() {
                 const selectedProvider = providerType ? providerType.value : '';
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
+                const isWindowsOnlyProvider = selectedProvider === microsoftAccessValue;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
+                const passwordOption = Array.from(authMethod.options).find((option) => option.value === userNamePasswordValue);
 
                 if (windowsOption) {
                     windowsOption.disabled = isPasswordOnlyProvider;
                 }
 
+                if (passwordOption) {
+                    passwordOption.disabled = isWindowsOnlyProvider;
+                }
+
                 if (isPasswordOnlyProvider && authMethod.value === windowsTrustedValue) {
                     authMethod.value = userNamePasswordValue;
+                }
+
+                if (isWindowsOnlyProvider && authMethod.value === userNamePasswordValue) {
+                    authMethod.value = windowsTrustedValue;
                 }
             }
 
             function toggleCredentialFields() {
                 const selectedProvider = providerType ? providerType.value : '';
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
+                const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
-                credentialFields.classList.toggle('d-none', useWindowsTrusted);
-                passwordField.classList.toggle('d-none', useWindowsTrusted);
-                userName.disabled = useWindowsTrusted;
-                password.disabled = useWindowsTrusted;
+                credentialFields.classList.toggle('d-none', useWindowsTrusted || isAccessProvider);
+                passwordField.classList.toggle('d-none', useWindowsTrusted || isAccessProvider);
+                userName.disabled = useWindowsTrusted || isAccessProvider;
+                password.disabled = useWindowsTrusted || isAccessProvider;
+
+                if (serverNameGroup) {
+                    serverNameGroup.classList.toggle('d-none', isAccessProvider);
+                }
+
+                if (accessFileGroup) {
+                    accessFileGroup.classList.toggle('d-none', !isAccessProvider);
+                }
+
+                if (selectedAccessFileName) {
+                    if (isAccessProvider && accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0) {
+                        selectedAccessFileName.textContent = `Selected file: ${accessFilePicker.files[0].name}`;
+                    } else if (isAccessProvider && persistedAccessFileName) {
+                        selectedAccessFileName.textContent = `Selected file: ${persistedAccessFileName}`;
+                    } else {
+                        selectedAccessFileName.textContent = 'No file selected.';
+                    }
+                }
 
                 if (note) {
                     if (isPasswordOnlyProvider) {
@@ -113,6 +165,8 @@
                             ? 'MySQL'
                             : (selectedProvider === ibmDb2Value ? 'IBM Db2' : 'PostgreSQL');
                         note.innerHTML = `${providerLabel} currently supports <em>user name/password authentication</em> only.`;
+                    } else if (isAccessProvider) {
+                        note.innerHTML = 'Microsoft Access uses a file-based connection and currently does not use this user name/password authentication mode.';
                     } else {
                         note.innerHTML = useWindowsTrusted
                             ? 'Windows trusted authentication pass-through is selected.'
@@ -126,6 +180,25 @@
                 field.addEventListener('change', updateConnectionState);
                 field.addEventListener('input', scheduleConnectionStateUpdate);
             });
+
+            if (browseAccessFileButton && accessFilePicker) {
+                browseAccessFileButton.addEventListener('click', () => {
+                    accessFilePicker.click();
+                });
+
+                accessFilePicker.addEventListener('change', () => {
+                    if (accessFilePicker.files && accessFilePicker.files.length > 0) {
+                        persistedAccessFileName = accessFilePicker.files[0].name;
+                    }
+
+                    if (selectedAccessFileName) {
+                        selectedAccessFileName.textContent = accessFilePicker.files && accessFilePicker.files.length > 0
+                            ? `Selected file: ${accessFilePicker.files[0].name}`
+                            : (persistedAccessFileName ? `Selected file: ${persistedAccessFileName}` : 'No file selected.');
+                    }
+                    updateConnectionState();
+                });
+            }
 
             connectionForm.addEventListener('focusout', updateConnectionState);
             connectionForm.addEventListener('input', scheduleConnectionStateUpdate);

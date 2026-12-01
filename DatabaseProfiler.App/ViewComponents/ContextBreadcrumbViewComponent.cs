@@ -18,7 +18,10 @@ public class ContextBreadcrumbViewComponent : ViewComponent
         var model = new ContextBreadcrumbViewModel
         {
             ProviderName = DatabaseProviderCapabilities.GetDisplayName(providerType),
-            ServerName = connection?.ServerName,
+            ServerName = providerType == DatabaseProviderType.MicrosoftAccess
+                ? FormatAccessSourceName(connection?.ServerName)
+                : connection?.ServerName,
+            ServerLabel = providerType == DatabaseProviderType.MicrosoftAccess ? "File" : "Server",
             DatabaseName = connection?.SelectedDatabaseName,
             ObjectKind = showObjectForPath ? connection?.SelectedObjectKind : null,
             ObjectSchemaName = showObjectForPath ? connection?.SelectedObjectSchemaName : null,
@@ -27,12 +30,39 @@ public class ContextBreadcrumbViewComponent : ViewComponent
 
         return View(model);
     }
+
+    private static string? FormatAccessSourceName(string? sourcePath)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return sourcePath;
+        }
+
+        var fileName = Path.GetFileName(sourcePath);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return sourcePath;
+        }
+
+        var separatorIndex = fileName.IndexOf('_');
+        if (separatorIndex > 0)
+        {
+            var prefix = fileName[..separatorIndex];
+            if (prefix.Length == 32 && prefix.All(Uri.IsHexDigit))
+            {
+                return fileName[(separatorIndex + 1)..];
+            }
+        }
+
+        return fileName;
+    }
 }
 
 public class ContextBreadcrumbViewModel
 {
     public string? ProviderName { get; set; }
     public string? ServerName { get; set; }
+    public string ServerLabel { get; set; } = "Server";
     public string? DatabaseName { get; set; }
     public string? ObjectKind { get; set; }
     public string? ObjectSchemaName { get; set; }

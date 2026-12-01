@@ -40,7 +40,7 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
             DatabaseProviderType.Sqlite => false,
-            DatabaseProviderType.MicrosoftAccess => false,
+            DatabaseProviderType.MicrosoftAccess => feature is DatabaseFeature.DatabaseListing,
             DatabaseProviderType.IBMDb2 => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser

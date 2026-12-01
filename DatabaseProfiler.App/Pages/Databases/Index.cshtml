@@ -21,7 +21,7 @@
     <div class="col-md-8">
         <form method="post" class="card card-body shadow-sm">
             <div class="mb-3">
-                <label asp-for="SelectedDatabaseName" class="form-label">Select a database from the connected server:</label>
+                <label asp-for="SelectedDatabaseName" class="form-label">@Model.DatabaseSelectionLabel</label>
                 <select asp-for="SelectedDatabaseName" class="form-select" asp-items="Model.DatabaseNames"></select>
             </div>
             <button type="submit" class="btn btn-primary">View Objects</button>

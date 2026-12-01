@@ -9,6 +9,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
     private readonly PostgreSqlMetadataProvider _postgreSqlProvider;
     private readonly MySqlMetadataProvider _mySqlProvider;
     private readonly Db2MetadataProvider _db2Provider;
+    private readonly MicrosoftAccessMetadataProvider _microsoftAccessProvider;
     private readonly IReadOnlyDictionary<DatabaseProviderType, NotYetImplementedMetadataProvider> _notImplementedProviders;
 
     public DatabaseMetadataProviderResolver(
@@ -16,12 +17,14 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         PostgreSqlMetadataProvider postgreSqlProvider,
         MySqlMetadataProvider mySqlProvider,
         Db2MetadataProvider db2Provider,
+        MicrosoftAccessMetadataProvider microsoftAccessProvider,
         IEnumerable<NotYetImplementedMetadataProvider> notImplementedProviders)
     {
         _sqlServerProvider = sqlServerProvider;
         _postgreSqlProvider = postgreSqlProvider;
         _mySqlProvider = mySqlProvider;
         _db2Provider = db2Provider;
+        _microsoftAccessProvider = microsoftAccessProvider;
         _notImplementedProviders = notImplementedProviders.ToDictionary(provider => provider.ProviderType);
     }
 
@@ -47,6 +50,11 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         if (connection.ProviderType == DatabaseProviderType.IBMDb2)
         {
             return _db2Provider;
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.MicrosoftAccess)
+        {
+            return _microsoftAccessProvider;
         }
 
         if (_notImplementedProviders.TryGetValue(connection.ProviderType, out var notImplementedProvider))

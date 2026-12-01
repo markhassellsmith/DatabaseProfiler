@@ -50,4 +50,12 @@ public sealed class ContextBreadcrumbViewModelTests
 
         Assert.IsTrue(model.HasProvider);
     }
+
+    [TestMethod]
+    public void ServerLabel_DefaultsToServer()
+    {
+        var model = new ContextBreadcrumbViewModel();
+
+        Assert.AreEqual("Server", model.ServerLabel);
+    }
 }

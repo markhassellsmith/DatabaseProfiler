@@ -27,6 +27,8 @@ public class IndexModel : PageModel
 
     public SelectList DatabaseNames { get; private set; } = default!;
 
+    public string DatabaseSelectionLabel { get; private set; } = "Select a database from the connected server:";
+
     public string StatusMessage { get; private set; } = "Ready to load databases.";
 
     public async Task OnGetAsync(CancellationToken cancellationToken)
@@ -59,6 +61,7 @@ public class IndexModel : PageModel
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
+            DatabaseSelectionLabel = "Select a database from the connected server:";
             StatusMessage = "Connect to a database server first.";
             return;
         }
@@ -66,12 +69,17 @@ public class IndexModel : PageModel
         if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.DatabaseListing))
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
+            DatabaseSelectionLabel = "Select a database from the connected server:";
             var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
             StatusMessage = $"{providerName} database listing is not available in this release yet.";
             return;
         }
 
-        ConnectedServerName = connection.ServerName;
+        var isAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
+        DatabaseSelectionLabel = isAccessProvider
+            ? "Select a database from the selected Access file:"
+            : "Select a database from the connected server:";
+        ConnectedServerName = isAccessProvider ? "Selected Access file" : connection.ServerName;
 
         try
         {
@@ -81,13 +89,19 @@ public class IndexModel : PageModel
 
             DatabaseNames = new SelectList(databaseNames);
             StatusMessage = databaseNames.Count == 0
-                ? $"No databases were returned from {connection.ServerName}."
-                : $"Found {databaseNames.Count} databases from {connection.ServerName}.";
+                ? (isAccessProvider
+                    ? "No databases were returned from the selected Access file."
+                    : $"No databases were returned from {connection.ServerName}.")
+                : (isAccessProvider
+                    ? $"Found {databaseNames.Count} database{(databaseNames.Count == 1 ? string.Empty : "s")} in the selected Access file."
+                    : $"Found {databaseNames.Count} databases from {connection.ServerName}.");
         }
         catch (DatabaseMetadataProviderException ex)
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
-            StatusMessage = $"Could not load databases from {connection.ServerName}: {ex.Message}";
+            StatusMessage = isAccessProvider
+                ? $"Could not load databases from the selected Access file: {ex.Message}"
+                : $"Could not load databases from {connection.ServerName}: {ex.Message}";
         }
         catch (InvalidOperationException ex)
         {
