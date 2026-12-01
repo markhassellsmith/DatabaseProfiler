@@ -282,6 +282,34 @@ SQLite is strategically useful as a lightweight provider for development and aut
 
 Microsoft Access can be added as a file-based provider for both modern `.accdb` and legacy `.mdb` databases on Windows. Treat this as a separate provider profile with explicit limits around platform support, single-file locking/concurrency behavior, and metadata completeness compared to server engines.
 
+Access-specific considerations to plan for up front:
+
+- Runtime dependency and platform: require a compatible ACE OLE DB provider (`Microsoft.ACE.OLEDB.12.0` or `16.0`) on Windows, with process/driver bitness alignment.
+- Connection model: use file-path-first connection UX instead of server/port/database semantics; support both local and UNC/network paths.
+- Authentication model: Access does not follow SQL Server/PostgreSQL-style authentication; account for database-password/workgroup variations and no-op credential fields where appropriate.
+- Locking and concurrency: define read-only vs read-write behavior explicitly; document lock-file behavior (`.laccdb`/`.ldb`) and shared-file contention expectations.
+- Metadata differences: Access has provider-unique object classes (Queries, Reports, Forms, Macros, Modules) that do not map 1:1 with server-database object taxonomies.
+- Schema semantics: Access has no true server schema hierarchy; normalize owner/schema display carefully to avoid SQL Server assumptions.
+- SQL and type behavior: Access SQL dialect, functions, date/time literals, and type names differ substantially from T-SQL/PostgreSQL/MySQL/Db2.
+- Script/export expectations: full procedural/native DDL export is more limited; capability gating must clearly explain unsupported script scenarios.
+- Provider-specific object support policy: treat Access Reports as an Access-only object class rather than forcing it into cross-provider “views/routines” buckets.
+- Operational constraints: include file permissions, path validation, long-path behavior, and temporary-file handling in deployment guidance.
+
+Recommended Access rollout sequence:
+
+1. Access Phase A - connection baseline
+   - Validate `.accdb` and `.mdb` connection/open behavior, bitness compatibility, and clear error messaging when ACE is missing.
+   - Add file-path connection UX and minimal validation before any discovery work.
+2. Access Phase B - common metadata baseline
+   - Implement table/column discovery, row counts, core profiling, and explicit relationship discovery where metadata is available.
+   - Keep non-portable object classes gated while preserving consistent UI messaging.
+3. Access Phase C - Access-specific object exploration
+   - Add optional Access Objects surface for Queries/Reports/Forms/Macros/Modules.
+   - Decide per object class: browsable metadata only, exportable definition, or unsupported.
+4. Access Phase D - reporting and hardening
+   - Confirm table/relationship report generation parity for supported Access metadata.
+   - Add locking/performance guidance for large files and shared usage patterns.
+
 ## Phased Delivery Plan
 
 ### Planning principle
@@ -415,6 +443,7 @@ Use feature tiers so support does not stall behind one difficult capability.
 - Native optimized profiling procedures
 - Full procedural object scripting
 - Cross-schema deployment exports
+- Access-specific object classes (Queries, Reports, Forms, Macros, Modules)
 
 A provider can be released at Tier 1 while Tier 2 and Tier 3 remain documented as unsupported.
 
@@ -588,6 +617,8 @@ Track at least these capabilities:
 - ERD export
 - Excel table report
 - Excel relationship report
+- File-based source selection and locking mode (read-only/read-write), where applicable
+- Provider-unique object classes (for Access: Queries, Reports, Forms, Macros, Modules)
 
 ### A2. Definition of done by provider
 
