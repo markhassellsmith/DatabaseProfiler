@@ -40,7 +40,11 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
             DatabaseProviderType.Sqlite => false,
-            DatabaseProviderType.IBMDb2 => false,
+            DatabaseProviderType.IBMDb2 => feature is DatabaseFeature.DatabaseListing
+                or DatabaseFeature.TableAndColumnDiscovery
+                or DatabaseFeature.ObjectBrowser
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Relationships,
             _ => false
         };
     }

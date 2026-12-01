@@ -136,18 +136,25 @@
                     {
                         var isProfileTableProc = storedProcedure.DisplayName.Equals("dbo.usp_ProfileTable", StringComparison.OrdinalIgnoreCase);
                         <li class="schema-browser-object-name">
-                            <a asp-page="/ScriptBrowser/Index"
-                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
-                               asp-route-SelectedObjectKind="StoredProcedure"
-                               asp-route-SelectedObjectSchemaName="@storedProcedure.SchemaName"
-                               asp-route-SelectedObjectName="@storedProcedure.Name"
-                               class="schema-browser-object-link @(isProfileTableProc ? "profiler-required-sp" : "")">
-                                @storedProcedure.DisplayName
-                                @if (isProfileTableProc)
-                                {
-                                    <span class="profiler-required-sp-label">(used for high-performance table data profiling)</span>
-                                }
-                            </a>
+                            @if (storedProcedure.ScriptAvailable)
+                            {
+                                <a asp-page="/ScriptBrowser/Index"
+                                   asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                   asp-route-SelectedObjectKind="StoredProcedure"
+                                   asp-route-SelectedObjectSchemaName="@storedProcedure.SchemaName"
+                                   asp-route-SelectedObjectName="@storedProcedure.Name"
+                                   class="schema-browser-object-link @(isProfileTableProc ? "profiler-required-sp" : "")">
+                                    @storedProcedure.DisplayName
+                                    @if (isProfileTableProc)
+                                    {
+                                        <span class="profiler-required-sp-label">(used for high-performance table data profiling)</span>
+                                    }
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="text-muted" title="Script text is not available for this Db2 Java/JAR routine">@storedProcedure.DisplayName</span>
+                            }
                         </li>
                     }
                 </ul>

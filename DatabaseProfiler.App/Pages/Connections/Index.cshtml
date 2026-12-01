@@ -13,7 +13,7 @@
             <div class="mb-3">
                 <label asp-for="Input.ProviderType" class="form-label">Database type</label>
                 <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
-                <div class="form-text">SQL Server, PostgreSQL, and MySQL are available now. Additional providers will be enabled in upcoming phases.</div>
+                <div class="form-text">SQL Server, PostgreSQL, MySQL, and IBM Db2 are available now. Additional providers will be enabled in upcoming phases.</div>
             </div>
             <div class="mb-3">
                 <label asp-for="Input.ServerName" class="form-label">Server Name</label>
@@ -60,6 +60,7 @@
             const userNamePasswordValue = 'SqlServer';
             const postgreSqlValue = 'PostgreSql';
             const mySqlValue = 'MySql';
+            const ibmDb2Value = 'IBMDb2';
             const connectionFields = connectionForm.querySelectorAll('input, select');
 
             const updateConnectionState = () => {
@@ -84,7 +85,7 @@
 
             function applyProviderAuthenticationRules() {
                 const selectedProvider = providerType ? providerType.value : '';
-                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue;
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
 
                 if (windowsOption) {
@@ -98,7 +99,7 @@
 
             function toggleCredentialFields() {
                 const selectedProvider = providerType ? providerType.value : '';
-                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue;
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
                 credentialFields.classList.toggle('d-none', useWindowsTrusted);
@@ -108,7 +109,9 @@
 
                 if (note) {
                     if (isPasswordOnlyProvider) {
-                        const providerLabel = selectedProvider === mySqlValue ? 'MySQL' : 'PostgreSQL';
+                        const providerLabel = selectedProvider === mySqlValue
+                            ? 'MySQL'
+                            : (selectedProvider === ibmDb2Value ? 'IBM Db2' : 'PostgreSQL');
                         note.innerHTML = `${providerLabel} currently supports <em>user name/password authentication</em> only.`;
                     } else {
                         note.innerHTML = useWindowsTrusted

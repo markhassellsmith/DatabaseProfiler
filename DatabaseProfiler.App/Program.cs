@@ -23,9 +23,9 @@ builder.Services.AddSession(options =>
 builder.Services.AddSingleton<SqlServerMetadataProvider>();
 builder.Services.AddSingleton<PostgreSqlMetadataProvider>();
 builder.Services.AddSingleton<MySqlMetadataProvider>();
+builder.Services.AddSingleton<Db2MetadataProvider>();
 builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.Oracle));
 builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.Sqlite));
-builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.IBMDb2));
 builder.Services.AddSingleton<IDatabaseMetadataProviderResolver, DatabaseMetadataProviderResolver>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Discovery.SchemaDiscoveryService>();
 builder.Services.Configure<DatabaseProfiler.App.Services.Profiling.TableProfilingPolicyOptions>(builder.Configuration.GetSection("TableReports:Profiling"));

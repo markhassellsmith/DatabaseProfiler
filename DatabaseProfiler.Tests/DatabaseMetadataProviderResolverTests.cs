@@ -12,7 +12,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsSqlServerProvider_ForSqlServerProviderType()
     {
         var sqlServerProvider = new SqlServerMetadataProvider();
-        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider(), new MySqlMetadataProvider());
+        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.SqlServer
@@ -27,7 +27,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsPostgreSqlProvider_ForPostgreSqlProviderType()
     {
         var postgreSqlProvider = new PostgreSqlMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider, new MySqlMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider, new MySqlMetadataProvider(), new Db2MetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.PostgreSql
@@ -42,7 +42,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsMySqlProvider_ForMySqlProviderType()
     {
         var mySqlProvider = new MySqlMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), mySqlProvider);
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), mySqlProvider, new Db2MetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.MySql
@@ -54,9 +54,24 @@ public sealed class DatabaseMetadataProviderResolverTests
     }
 
     [TestMethod]
+    public void Resolve_ReturnsDb2Provider_ForDb2ProviderType()
+    {
+        var db2Provider = new Db2MetadataProvider();
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), db2Provider);
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.IBMDb2
+        };
+
+        var provider = resolver.Resolve(connection);
+
+        Assert.AreSame(db2Provider, provider);
+    }
+
+    [TestMethod]
     public void Resolve_ThrowsForUnsupportedProviderType()
     {
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = (DatabaseProviderType)999
@@ -75,15 +90,15 @@ public sealed class DatabaseMetadataProviderResolverTests
     private static DatabaseMetadataProviderResolver CreateResolver(
         SqlServerMetadataProvider sqlServerProvider,
         PostgreSqlMetadataProvider postgreSqlProvider,
-        MySqlMetadataProvider mySqlProvider)
+        MySqlMetadataProvider mySqlProvider,
+        Db2MetadataProvider db2Provider)
     {
         var placeholders = new[]
         {
             new NotYetImplementedMetadataProvider(DatabaseProviderType.Oracle),
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite),
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.IBMDb2)
+            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite)
         };
 
-        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, mySqlProvider, placeholders);
+        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, mySqlProvider, db2Provider, placeholders);
     }
 }
