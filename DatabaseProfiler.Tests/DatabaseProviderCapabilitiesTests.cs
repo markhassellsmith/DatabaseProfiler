@@ -40,6 +40,7 @@ public sealed class DatabaseProviderCapabilitiesTests
 
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ObjectBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.TableAndColumnDiscovery));
@@ -60,5 +61,6 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.AreEqual("MySQL", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.MySql));
         Assert.AreEqual("SQLite", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.Sqlite));
         Assert.AreEqual("IBM Db2", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.IBMDb2));
+        Assert.AreEqual("Microsoft Access", DatabaseProviderCapabilities.GetDisplayName(DatabaseProviderType.MicrosoftAccess));
     }
 }

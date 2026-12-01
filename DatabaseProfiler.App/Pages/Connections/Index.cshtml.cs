@@ -112,7 +112,8 @@ public class IndexModel : PageModel
             new SelectListItem("MySQL", DatabaseProviderType.MySql.ToString()),
             new SelectListItem("IBM Db2", DatabaseProviderType.IBMDb2.ToString()),
             new SelectListItem("Oracle (coming soon)", DatabaseProviderType.Oracle.ToString()) { Disabled = true },
-            new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true }
+            new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true },
+            new SelectListItem("Microsoft Access (.mdb, .accdb) (coming soon)", DatabaseProviderType.MicrosoftAccess.ToString()) { Disabled = true }
         };
 
         return new SelectList(providers, "Value", "Text", DatabaseProviderType.SqlServer.ToString());

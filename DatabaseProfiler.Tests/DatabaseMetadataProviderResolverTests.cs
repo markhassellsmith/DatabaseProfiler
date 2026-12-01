@@ -69,6 +69,21 @@ public sealed class DatabaseMetadataProviderResolverTests
     }
 
     [TestMethod]
+    public void Resolve_ReturnsNotYetImplementedProvider_ForMicrosoftAccessProviderType()
+    {
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider());
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.MicrosoftAccess
+        };
+
+        var provider = resolver.Resolve(connection);
+
+        Assert.IsInstanceOfType<NotYetImplementedMetadataProvider>(provider);
+        Assert.AreEqual(DatabaseProviderType.MicrosoftAccess, provider.ProviderType);
+    }
+
+    [TestMethod]
     public void Resolve_ThrowsForUnsupportedProviderType()
     {
         var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider());
@@ -96,7 +111,8 @@ public sealed class DatabaseMetadataProviderResolverTests
         var placeholders = new[]
         {
             new NotYetImplementedMetadataProvider(DatabaseProviderType.Oracle),
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite)
+            new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite),
+            new NotYetImplementedMetadataProvider(DatabaseProviderType.MicrosoftAccess)
         };
 
         return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, mySqlProvider, db2Provider, placeholders);

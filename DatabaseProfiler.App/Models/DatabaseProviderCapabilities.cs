@@ -40,6 +40,7 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
             DatabaseProviderType.Sqlite => false,
+            DatabaseProviderType.MicrosoftAccess => false,
             DatabaseProviderType.IBMDb2 => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
@@ -63,6 +64,7 @@ public static class DatabaseProviderCapabilities
             DatabaseProviderType.MySql => "MySQL",
             DatabaseProviderType.Sqlite => "SQLite",
             DatabaseProviderType.IBMDb2 => "IBM Db2",
+            DatabaseProviderType.MicrosoftAccess => "Microsoft Access",
             _ => providerType.ToString()
         };
     }

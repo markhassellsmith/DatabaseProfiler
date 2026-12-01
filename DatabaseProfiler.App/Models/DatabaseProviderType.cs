@@ -7,5 +7,6 @@ public enum DatabaseProviderType
     Oracle,
     MySql,
     Sqlite,
-    IBMDb2
+    IBMDb2,
+    MicrosoftAccess
 }
