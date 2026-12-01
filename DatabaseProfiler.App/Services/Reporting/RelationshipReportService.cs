@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Models.Reporting;
 using DocumentFormat.OpenXml;
@@ -63,6 +64,11 @@ public sealed class RelationshipReportService
             {
                 var sheetId = explicitRelationships.Any() ? 2u : 1u;
                 AddSuggestedSheet(workbookPart, sheets, suggestedRelationships, serverName, databaseName, sheetId);
+            }
+
+            if (!explicitRelationships.Any() && !suggestedRelationships.Any())
+            {
+                AddNoRelationshipsSheet(workbookPart, sheets, serverName, databaseName, 1u);
             }
 
             workbookPart.Workbook.Save();
@@ -250,11 +256,43 @@ public sealed class RelationshipReportService
         sheets.Append(sheet);
     }
 
+    private static void AddNoRelationshipsSheet(
+        WorkbookPart workbookPart,
+        Sheets sheets,
+        string serverName,
+        string databaseName,
+        uint sheetId)
+    {
+        var sheetPart = workbookPart.AddNewPart<WorksheetPart>();
+        var sheetData = new SheetData();
+        sheetPart.Worksheet = new Worksheet(sheetData);
+
+        AppendTitleRow(sheetData, 1U, "Relationships", TitleStyleIndex);
+        AppendTextRow(sheetData, BoldTextStyleIndex,
+            "Server", serverName,
+            "Database", databaseName,
+            "Generated", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        AppendEmptyRow(sheetData);
+        AppendTextRow(sheetData, null, "No relationships matched the selected filters.");
+
+        var columns = new Columns();
+        columns.Append(new Column { Min = 1, Max = 1, Width = 60, CustomWidth = true });
+        sheetPart.Worksheet.InsertBefore(columns, sheetData);
+
+        var sheet = new Sheet
+        {
+            Id = workbookPart.GetIdOfPart(sheetPart),
+            SheetId = sheetId,
+            Name = "Relationships"
+        };
+        sheets.Append(sheet);
+    }
+
     private static string CreateFileName(string serverName, string databaseName)
     {
         var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var safeServerName = string.Join("_", serverName.Split(Path.GetInvalidFileNameChars()));
-        var safeDatabaseName = string.Join("_", databaseName.Split(Path.GetInvalidFileNameChars()));
+        var safeServerName = SanitizeFileName(serverName);
+        var safeDatabaseName = SanitizeFileName(databaseName);
         return $"Relationships_{safeServerName}_{safeDatabaseName}_{timestamp}.xlsx";
     }
 
@@ -335,7 +373,7 @@ public sealed class RelationshipReportService
         var cell = new Cell
         {
             DataType = CellValues.InlineString,
-            InlineString = new InlineString(new Text(text))
+            InlineString = new InlineString(new Text(SanitizeCellText(text)))
         };
 
         if (styleIndex.HasValue)
@@ -344,5 +382,34 @@ public sealed class RelationshipReportService
         }
 
         return cell;
+    }
+
+    private static string SanitizeFileName(string value)
+    {
+        var normalizedValue = string.IsNullOrWhiteSpace(value) ? "Database" : value;
+
+        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
+        {
+            normalizedValue = normalizedValue.Replace(invalidCharacter, '_');
+        }
+
+        normalizedValue = normalizedValue.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedValue))
+        {
+            return "Database";
+        }
+
+        return normalizedValue.Length <= 80 ? normalizedValue : normalizedValue[..80];
+    }
+
+    private static string SanitizeCellText(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sanitized = value.Where(XmlConvert.IsXmlChar).ToArray();
+        return new string(sanitized);
     }
 }

@@ -30,37 +30,7 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
             throw new InvalidOperationException("Microsoft Access currently supports file-based connections without user name/password authentication.");
         }
 
-        var accessFilePath = ResolveAccessFilePath(connection.ServerName);
-
-        foreach (var providerName in AceProviderNames)
-        {
-            try
-            {
-                await using var sqlConnection = new OleDbConnection(BuildConnectionString(providerName, accessFilePath));
-                await sqlConnection.OpenAsync(cancellationToken);
-                return;
-            }
-            catch (OleDbException ex) when (IsProviderRegistrationError(ex.Message))
-            {
-                // Try another ACE provider version before failing.
-            }
-            catch (OleDbException ex)
-            {
-                throw new DatabaseMetadataProviderException($"Connection validation failed: {ex.Message}", ex);
-            }
-            catch (InvalidOperationException ex) when (IsProviderRegistrationError(ex.Message))
-            {
-                // Try another ACE provider version before failing.
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new DatabaseMetadataProviderException($"Connection validation failed: {ex.Message}", ex);
-            }
-        }
-
-        throw new DatabaseMetadataProviderException(
-            "Microsoft Access Database Engine (ACE) provider was not found or does not match the application's bitness. Install Microsoft Access Database Engine 2016 Redistributable (x64) and retry.",
-            new NotSupportedException("ACE OLE DB provider is unavailable."));
+        await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> ListDatabasesAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)
@@ -73,24 +43,66 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         return [databaseName];
     }
 
-    public Task<IReadOnlyList<SchemaTableModel>> DiscoverTablesAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SchemaTableModel>> DiscoverTablesAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
     {
-        throw CreateNotAvailableException();
+        try
+        {
+            await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
+            return await MicrosoftAccessTableAndColumnDiscovery.LoadTablesAsync(sqlConnection, cancellationToken);
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Table discovery failed: {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Table discovery failed: {ex.Message}", ex);
+        }
     }
 
-    public Task<IReadOnlyList<SchemaColumnModel>> DiscoverColumnsAsync(
+    public async Task<IReadOnlyList<SchemaColumnModel>> DiscoverColumnsAsync(
         ConnectionSessionModel connection,
         string databaseName,
         string schemaName,
         string tableName,
         CancellationToken cancellationToken)
     {
-        throw CreateNotAvailableException();
+        try
+        {
+            await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
+            return MicrosoftAccessTableAndColumnDiscovery.LoadColumns(sqlConnection, tableName);
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Column discovery failed for '{tableName}': {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Column discovery failed for '{tableName}': {ex.Message}", ex);
+        }
     }
 
-    public Task<SchemaBrowserViewModel> DiscoverObjectBrowserAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    public async Task<SchemaBrowserViewModel> DiscoverObjectBrowserAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
     {
-        throw CreateNotAvailableException();
+        var tables = await DiscoverTablesAsync(connection, databaseName, cancellationToken);
+
+        return new SchemaBrowserViewModel
+        {
+            ServerName = connection.ServerName,
+            DatabaseName = databaseName,
+            TableCount = tables.Count,
+            Tables = tables,
+            Views = [],
+            Functions = [],
+            StoredProcedures = [],
+            UserDefinedTypes = []
+        };
     }
 
     public Task<string?> DiscoverObjectScriptAsync(
@@ -104,16 +116,77 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         throw CreateNotAvailableException();
     }
 
-    public Task<RelationshipBrowserViewModel> DiscoverRelationshipsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    public async Task<RelationshipBrowserViewModel> DiscoverRelationshipsAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
     {
-        throw CreateNotAvailableException();
+        try
+        {
+            await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
+            return MicrosoftAccessRelationshipDiscovery.DiscoverRelationships(sqlConnection);
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Relationship discovery failed: {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Relationship discovery failed: {ex.Message}", ex);
+        }
     }
 
     private static DatabaseMetadataProviderException CreateNotAvailableException()
     {
         return new DatabaseMetadataProviderException(
-            "Microsoft Access schema/object discovery is not available in this release yet. Connection validation is available.",
-            new NotSupportedException("Microsoft Access discovery is not yet implemented."));
+            "Microsoft Access support for this object or feature is not available in this release yet.",
+            new NotSupportedException("Microsoft Access feature is not yet implemented."));
+    }
+
+    private static async Task<OleDbConnection> OpenConnectionAsync(
+        ConnectionSessionModel connection,
+        CancellationToken cancellationToken)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new DatabaseMetadataProviderException(
+                "Microsoft Access connections require Windows and a compatible ACE OLE DB provider.",
+                new PlatformNotSupportedException("Microsoft Access is supported on Windows only."));
+        }
+
+        if (connection.AuthenticationMethod != AuthenticationMethod.WindowsTrustedPassThrough)
+        {
+            throw new InvalidOperationException("Microsoft Access currently supports file-based connections without user name/password authentication.");
+        }
+
+        var accessFilePath = ResolveAccessFilePath(connection.ServerName);
+
+        foreach (var providerName in AceProviderNames)
+        {
+            var sqlConnection = new OleDbConnection(BuildConnectionString(providerName, accessFilePath));
+            try
+            {
+                await sqlConnection.OpenAsync(cancellationToken);
+                return sqlConnection;
+            }
+            catch (OleDbException ex) when (IsProviderRegistrationError(ex.Message))
+            {
+                await sqlConnection.DisposeAsync();
+            }
+            catch (InvalidOperationException ex) when (IsProviderRegistrationError(ex.Message))
+            {
+                await sqlConnection.DisposeAsync();
+            }
+            catch (Exception)
+            {
+                await sqlConnection.DisposeAsync();
+                throw;
+            }
+        }
+
+        throw new DatabaseMetadataProviderException(
+            "Microsoft Access Database Engine (ACE) provider was not found or does not match the application's bitness. Install Microsoft Access Database Engine 2016 Redistributable (x64) and retry.",
+            new NotSupportedException("ACE OLE DB provider is unavailable."));
     }
 
     private static string BuildConnectionString(string providerName, string filePath)

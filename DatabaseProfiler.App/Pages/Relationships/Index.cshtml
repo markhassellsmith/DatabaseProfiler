@@ -23,7 +23,10 @@
             <h5 class="mb-0">Summary</h5>
         </div>
         <div class="col-md-2 text-end">
-            <form method="post" asp-page-handler="Export" class="d-inline">
+            <form method="post" asp-page-handler="Export" class="d-inline" id="relationshipsExportForm">
+                <input type="hidden" asp-for="SelectedDatabaseName" />
+                <input type="hidden" asp-for="ShowHighConfidence" id="exportShowHighConfidence" />
+                <input type="hidden" asp-for="ShowMediumConfidence" id="exportShowMediumConfidence" />
                 <button type="submit" class="btn btn-success btn-sm">
                     <i class="bi bi-file-earmark-excel"></i> Export to Excel
                 </button>
@@ -413,12 +416,30 @@
 
         function setupConfidenceFilter() {
             const suggestedTable = document.getElementById('suggestedTable');
-            if (!suggestedTable) return;
-
             const filterCheckboxes = document.querySelectorAll('.confidence-filter');
             const filterStatus = document.getElementById('filterStatus');
+            const showHighCheckbox = document.getElementById('showHighConfidence');
+            const showMediumCheckbox = document.getElementById('showMediumConfidence');
+            const exportShowHigh = document.getElementById('exportShowHighConfidence');
+            const exportShowMedium = document.getElementById('exportShowMediumConfidence');
+
+            function syncExportFilters() {
+                if (exportShowHigh && showHighCheckbox) {
+                    exportShowHigh.value = showHighCheckbox.checked ? 'true' : 'false';
+                }
+
+                if (exportShowMedium && showMediumCheckbox) {
+                    exportShowMedium.value = showMediumCheckbox.checked ? 'true' : 'false';
+                }
+            }
 
             function applyConfidenceFilter() {
+                syncExportFilters();
+
+                if (!suggestedTable) {
+                    return;
+                }
+
                 const selectedConfidences = Array.from(filterCheckboxes)
                     .filter(cb => cb.checked)
                     .map(cb => cb.value);
@@ -436,21 +457,20 @@
                     }
                 });
 
-                // Update filter status
-                if (visibleCount === 0) {
-                    filterStatus.textContent = 'No relationships match the selected filters';
-                    filterStatus.className = 'text-muted';
-                } else {
-                    filterStatus.textContent = '';
+                if (filterStatus) {
+                    if (visibleCount === 0) {
+                        filterStatus.textContent = 'No relationships match the selected filters';
+                        filterStatus.className = 'text-muted';
+                    } else {
+                        filterStatus.textContent = '';
+                    }
                 }
             }
 
-            // Apply filter when checkboxes change
             filterCheckboxes.forEach(checkbox => {
                 checkbox.addEventListener('change', applyConfidenceFilter);
             });
 
-            // Apply initial filter
             applyConfidenceFilter();
         }
 

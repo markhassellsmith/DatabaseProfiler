@@ -41,7 +41,10 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.DatabaseListing));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.TableAndColumnDiscovery));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Relationships));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Profiling));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ObjectBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.TableAndColumnDiscovery));
