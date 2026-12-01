@@ -44,7 +44,11 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
-                or DatabaseFeature.Relationships,
+                or DatabaseFeature.Relationships
+                or DatabaseFeature.Profiling
+                or DatabaseFeature.Reporting
+                or DatabaseFeature.ScriptExport
+                or DatabaseFeature.Erd,
             _ => false
         };
     }

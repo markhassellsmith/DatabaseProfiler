@@ -1,0 +1,372 @@
+using System.Globalization;
+using DatabaseProfiler.App.Models;
+using DatabaseProfiler.App.Services.Connections;
+using DatabaseProfiler.App.Services.Discovery.Providers;
+using IBM.Data.Db2;
+
+namespace DatabaseProfiler.App.Services.Profiling;
+
+internal static class Db2TableProfilingService
+{
+    public static async Task<ProfilingViewModel> ProfileTableAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        IReadOnlyList<SchemaTableModel>? tables,
+        string? selectedTableSchemaName,
+        string? selectedTableName,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        if (string.IsNullOrWhiteSpace(connection.ServerName))
+        {
+            throw new InvalidOperationException("A server name is required before profiling can run.");
+        }
+
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("A database name is required before profiling can run.");
+        }
+
+        try
+        {
+            var availableTables = tables?.ToList()
+                ?? (await Db2TableAndColumnDiscovery.LoadTablesAsync(connection, databaseName, cancellationToken)).ToList();
+
+            availableTables = availableTables
+                .OrderBy(table => table.SchemaName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(table => table.Name, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            var selectedTable = ResolveSelectedTable(availableTables, selectedTableSchemaName, selectedTableName)
+                ?? availableTables.FirstOrDefault();
+            if (selectedTable is null)
+            {
+                return new ProfilingViewModel
+                {
+                    DatabaseName = databaseName,
+                    ServerName = connection.ServerName,
+                    Tables = availableTables
+                };
+            }
+
+            var columns = await Db2TableAndColumnDiscovery.LoadColumnsAsync(
+                connection,
+                databaseName,
+                selectedTable.SchemaName,
+                selectedTable.Name,
+                cancellationToken);
+
+            await using var sqlConnection = new DB2Connection(Db2MetadataProvider.BuildConnectionString(connection, databaseName));
+            await sqlConnection.OpenAsync(cancellationToken);
+
+            var profiles = new List<ColumnProfileModel>(columns.Count);
+            foreach (var column in columns.OrderBy(column => column.Ordinal))
+            {
+                try
+                {
+                    profiles.Add(await LoadColumnProfileAsync(
+                        sqlConnection,
+                        selectedTable.SchemaName,
+                        selectedTable.Name,
+                        column,
+                        cancellationToken));
+                }
+                catch (DB2Exception ex)
+                {
+                    profiles.Add(CreateFailedColumnProfile(column, ex));
+                }
+            }
+
+            var resolvedRowCount = profiles.FirstOrDefault(profile => profile.RowsProfiled.HasValue)?.RowsProfiled
+                ?? selectedTable.RowCount;
+
+            return new ProfilingViewModel
+            {
+                DatabaseName = databaseName,
+                Columns = profiles,
+                SelectedTableName = selectedTable.Name,
+                SelectedTableSchemaName = selectedTable.SchemaName,
+                ServerName = connection.ServerName,
+                RowCount = resolvedRowCount,
+                ProfileScope = "Full table",
+                Tables = availableTables
+            };
+        }
+        catch (DB2Exception ex)
+        {
+            throw new InvalidOperationException($"IBM Db2 profiling failed: {ex.Message}", ex);
+        }
+    }
+
+    private static async Task<ColumnProfileModel> LoadColumnProfileAsync(
+        DB2Connection sqlConnection,
+        string schemaName,
+        string tableName,
+        SchemaColumnModel column,
+        CancellationToken cancellationToken)
+    {
+        var tableReference = $"{QuoteIdentifier(schemaName)}.{QuoteIdentifier(tableName)}";
+        var columnReference = QuoteIdentifier(column.Name);
+        var support = GetMetricSupport(column.DataType);
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = $"""
+            SELECT
+                COUNT(*) AS total_rows,
+                COALESCE(SUM(CASE WHEN {columnReference} IS NULL THEN 1 ELSE 0 END), 0) AS null_count,
+                {(support.SupportsDistinct ? $"COUNT(DISTINCT {columnReference})" : "NULL")} AS distinct_count,
+                {(support.SupportsMinMax ? $"MIN({columnReference})" : "NULL")} AS min_value,
+                {(support.SupportsAverage ? $"AVG({columnReference})" : "NULL")} AS average_value,
+                {(support.SupportsMinMax ? $"MAX({columnReference})" : "NULL")} AS max_value,
+                {(support.SupportsStandardDeviation ? $"STDDEV({columnReference})" : "NULL")} AS standard_deviation,
+                {(support.SupportsCharacterLength ? $"MIN(LENGTH({columnReference}))" : "NULL")} AS min_length,
+                {(support.SupportsCharacterLength ? $"MAX(LENGTH({columnReference}))" : "NULL")} AS max_length,
+                {(support.SupportsCharacterLength ? $"AVG(LENGTH({columnReference}))" : "NULL")} AS average_length,
+                {(support.SupportsCharacterLength ? $"COALESCE(SUM(CASE WHEN {columnReference} = '' THEN 1 ELSE 0 END), 0)" : "NULL")} AS empty_string_count,
+                {(support.SupportsCharacterLength ? $"COALESCE(SUM(CASE WHEN {columnReference} <> '' AND TRIM({columnReference}) = '' THEN 1 ELSE 0 END), 0)" : "NULL")} AS whitespace_only_count,
+                {(support.SupportsFrequency
+                    ? $"""
+                (
+                    SELECT CAST({columnReference} AS VARCHAR(4000))
+                    FROM {tableReference}
+                    WHERE {columnReference} IS NOT NULL
+                    GROUP BY {columnReference}
+                    ORDER BY COUNT(*) DESC
+                    FETCH FIRST 1 ROW ONLY
+                )
+                """
+                    : "NULL")} AS most_frequent_value,
+                {(support.SupportsFrequency
+                    ? $"""
+                (
+                    SELECT COUNT(*)
+                    FROM {tableReference}
+                    WHERE {columnReference} IS NOT NULL
+                    GROUP BY {columnReference}
+                    ORDER BY COUNT(*) DESC
+                    FETCH FIRST 1 ROW ONLY
+                )
+                """
+                    : "NULL")} AS most_frequent_count
+            FROM {tableReference};
+            """;
+        command.CommandTimeout = 300;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return new ColumnProfileModel
+            {
+                Ordinal = column.Ordinal,
+                Name = column.Name,
+                DataType = column.DataType,
+                ProfileNote = support.ProfileNote
+            };
+        }
+
+        var totalRows = ReadLong(reader, "total_rows");
+        var nullCount = ReadLong(reader, "null_count");
+        var distinctCount = ReadLong(reader, "distinct_count");
+        var mostFrequentCount = ReadLong(reader, "most_frequent_count");
+        var minRawValue = ReadValue(reader, "min_value");
+        var maxRawValue = ReadValue(reader, "max_value");
+
+        return new ColumnProfileModel
+        {
+            Ordinal = column.Ordinal,
+            Name = column.Name,
+            DataType = column.DataType,
+            RowsProfiled = totalRows,
+            NullCount = nullCount.ToString(CultureInfo.InvariantCulture),
+            NullPercent = totalRows == 0 ? string.Empty : $"{(nullCount * 100m / totalRows):0.0}%",
+            CountDistinct = support.SupportsDistinct ? distinctCount.ToString(CultureInfo.InvariantCulture) : string.Empty,
+            DistinctPercent = support.SupportsDistinct && totalRows != 0 ? $"{(distinctCount * 100m / totalRows):0.0}%" : string.Empty,
+            MinValue = support.SupportsMinMax ? FormatValue(minRawValue) : string.Empty,
+            MaxValue = support.SupportsMinMax ? FormatValue(maxRawValue) : string.Empty,
+            AverageValue = support.SupportsAverage ? FormatValue(ReadValue(reader, "average_value")) : string.Empty,
+            StandardDeviation = support.SupportsStandardDeviation ? FormatValue(ReadValue(reader, "standard_deviation")) : string.Empty,
+            MostFrequentValue = support.SupportsFrequency ? FormatValue(ReadValue(reader, "most_frequent_value")) : string.Empty,
+            MostFrequentCount = support.SupportsFrequency && mostFrequentCount > 0
+                ? mostFrequentCount.ToString(CultureInfo.InvariantCulture)
+                : string.Empty,
+            MostFrequentPercent = support.SupportsFrequency && totalRows != 0 && mostFrequentCount != 0
+                ? $"{(mostFrequentCount * 100m / totalRows):0.0}%"
+                : string.Empty,
+            MinLength = support.SupportsCharacterLength ? ReadNullableInt(reader, "min_length") : null,
+            MaxLengthObserved = support.SupportsCharacterLength ? ReadNullableInt(reader, "max_length") : null,
+            AverageLength = support.SupportsCharacterLength ? ReadNullableDecimal(reader, "average_length") : null,
+            EmptyStringCount = support.SupportsCharacterLength ? ReadNullableLong(reader, "empty_string_count") : null,
+            WhitespaceOnlyCount = support.SupportsCharacterLength ? ReadNullableLong(reader, "whitespace_only_count") : null,
+            MinDateValue = IsTemporalType(column.DataType) ? ReadNullableDateTime(minRawValue) : null,
+            MaxDateValue = IsTemporalType(column.DataType) ? ReadNullableDateTime(maxRawValue) : null,
+            DateRangeDays = IsTemporalType(column.DataType) ? GetDateRangeDays(minRawValue, maxRawValue) : null,
+            ProfileNote = support.ProfileNote
+        };
+    }
+
+    private static Db2MetricSupport GetMetricSupport(string dataType)
+    {
+        var normalized = GetBaseType(dataType);
+        var supportsCharacterLength = normalized is "CHARACTER" or "CHAR" or "VARCHAR" or "LONG VARCHAR" or "GRAPHIC" or "VARGRAPHIC" or "CLOB" or "DBCLOB";
+        var supportsNumeric = normalized is "SMALLINT" or "INTEGER" or "BIGINT" or "DECIMAL" or "NUMERIC" or "REAL" or "DOUBLE" or "DECFLOAT" or "FLOAT";
+        var supportsTemporal = normalized is "DATE" or "TIME" or "TIMESTAMP";
+        var supportsEquality = normalized is not "BLOB" and not "CLOB" and not "DBCLOB" and not "XML" and not "XMLDATA";
+        var supportsOrdering = supportsEquality;
+
+        var unsupportedMetrics = new List<string>();
+        if (!supportsEquality)
+        {
+            unsupportedMetrics.Add("distinct/frequency values");
+        }
+        if (!supportsOrdering)
+        {
+            unsupportedMetrics.Add("min/max");
+        }
+        if (!supportsNumeric)
+        {
+            unsupportedMetrics.Add("average/stddev");
+        }
+
+        var profileNote = unsupportedMetrics.Count == 0
+            ? null
+            : $"Type-aware profiling skipped unsupported metrics: {string.Join(", ", unsupportedMetrics)}.";
+
+        return new Db2MetricSupport(
+            supportsEquality,
+            supportsEquality,
+            supportsOrdering || supportsNumeric || supportsTemporal,
+            supportsNumeric,
+            supportsNumeric,
+            supportsCharacterLength,
+            profileNote);
+    }
+
+    private static string GetBaseType(string dataType)
+    {
+        var normalized = dataType.Trim().ToUpperInvariant();
+        var typeEnd = normalized.IndexOfAny(['(', ' ']);
+        return typeEnd >= 0 ? normalized[..typeEnd].Trim() : normalized;
+    }
+
+    private static bool IsTemporalType(string dataType)
+    {
+        var baseType = GetBaseType(dataType);
+        return baseType is "DATE" or "TIME" or "TIMESTAMP";
+    }
+
+    private static int? GetDateRangeDays(object? minValue, object? maxValue)
+    {
+        var minDate = ReadNullableDateTime(minValue);
+        var maxDate = ReadNullableDateTime(maxValue);
+        return minDate.HasValue && maxDate.HasValue
+            ? (int)(maxDate.Value.Date - minDate.Value.Date).TotalDays
+            : null;
+    }
+
+    private static SchemaTableModel? ResolveSelectedTable(
+        IReadOnlyList<SchemaTableModel> tables,
+        string? selectedTableSchemaName,
+        string? selectedTableName)
+    {
+        if (!string.IsNullOrWhiteSpace(selectedTableSchemaName) && !string.IsNullOrWhiteSpace(selectedTableName))
+        {
+            var exactMatch = tables.FirstOrDefault(table =>
+                string.Equals(table.SchemaName, selectedTableSchemaName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(table.Name, selectedTableName, StringComparison.OrdinalIgnoreCase));
+
+            if (exactMatch is not null)
+            {
+                return exactMatch;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(selectedTableName))
+        {
+            return tables.FirstOrDefault(table => string.Equals(table.Name, selectedTableName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return tables.FirstOrDefault();
+    }
+
+    private static ColumnProfileModel CreateFailedColumnProfile(SchemaColumnModel column, DB2Exception ex)
+    {
+        return new ColumnProfileModel
+        {
+            Ordinal = column.Ordinal,
+            Name = column.Name,
+            DataType = column.DataType,
+            ProfileNote = $"Profiling skipped for this column: {ex.Message}"
+        };
+    }
+
+    private static long ReadLong(System.Data.Common.DbDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? 0L : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+    }
+
+    private static object? ReadValue(System.Data.Common.DbDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal);
+    }
+
+    private static int? ReadNullableInt(System.Data.Common.DbDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? null : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+    }
+
+    private static long? ReadNullableLong(System.Data.Common.DbDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? null : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+    }
+
+    private static decimal? ReadNullableDecimal(System.Data.Common.DbDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        return reader.IsDBNull(ordinal) ? null : Convert.ToDecimal(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+    }
+
+    private static DateTime? ReadNullableDateTime(object? value)
+    {
+        return value switch
+        {
+            DateTime dateTime => dateTime,
+            DateTimeOffset dateTimeOffset => dateTimeOffset.DateTime,
+            _ => null
+        };
+    }
+
+    private static string FormatValue(object? value)
+    {
+        return value switch
+        {
+            null => string.Empty,
+            DateTime dateTime => dateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            DateTimeOffset dateTimeOffset => dateTimeOffset.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+            TimeSpan timeSpan => timeSpan.ToString(),
+            decimal decimalValue => decimalValue.ToString(CultureInfo.InvariantCulture),
+            double doubleValue => doubleValue.ToString(CultureInfo.InvariantCulture),
+            float floatValue => floatValue.ToString(CultureInfo.InvariantCulture),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty,
+            _ => value.ToString() ?? string.Empty
+        };
+    }
+
+    private static string QuoteIdentifier(string identifier)
+    {
+        return $"\"{identifier.Replace("\"", "\"\"")}\"";
+    }
+
+    private readonly record struct Db2MetricSupport(
+        bool SupportsDistinct,
+        bool SupportsFrequency,
+        bool SupportsMinMax,
+        bool SupportsAverage,
+        bool SupportsStandardDeviation,
+        bool SupportsCharacterLength,
+        string? ProfileNote);
+}

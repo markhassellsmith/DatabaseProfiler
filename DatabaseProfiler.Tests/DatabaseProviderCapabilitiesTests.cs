@@ -45,8 +45,10 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.TableAndColumnDiscovery));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ScriptBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Relationships));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Profiling));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Reporting));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Profiling));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Reporting));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ScriptExport));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.Erd));
     }
 
     [TestMethod]

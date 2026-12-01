@@ -46,17 +46,58 @@ internal static class Db2TableAndColumnDiscovery
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
+            var catalogRowCount = ReadInt64(reader, "row_count");
             tables.Add(new SchemaTableModel
             {
                 SchemaName = ReadString(reader, "schema_name"),
                 Name = ReadString(reader, "table_name"),
-                RowCount = ReadInt64(reader, "row_count"),
+                RowCount = catalogRowCount >= 0 ? catalogRowCount : 0L,
+                RowCountIsExact = false,
                 ColumnCount = ReadInt32(reader, "column_count"),
                 HasPrimaryKey = ReadBoolean(reader, "has_primary_key")
             });
         }
 
+        await reader.CloseAsync();
+
+        foreach (var table in tables)
+        {
+            var cacheKey = ConnectionSessionState.GetTableRowCountCacheKey(
+                connection.ServerName ?? string.Empty,
+                databaseName,
+                table.SchemaName,
+                table.Name);
+
+            if (connection.TableRowCountCache.TryGetValue(cacheKey, out var cachedCount))
+            {
+                table.RowCount = cachedCount;
+                table.RowCountIsExact = true;
+                continue;
+            }
+
+            try
+            {
+                await using var countCommand = sqlConnection.CreateCommand();
+                countCommand.CommandText = $"SELECT COUNT(*) FROM {QuoteIdentifier(table.SchemaName)}.{QuoteIdentifier(table.Name)}";
+                var countValue = await countCommand.ExecuteScalarAsync(cancellationToken);
+
+                table.RowCount = Convert.ToInt64(countValue);
+                table.RowCountIsExact = true;
+                connection.TableRowCountCache[cacheKey] = table.RowCount;
+            }
+            catch (DB2Exception)
+            {
+                table.RowCount = table.RowCount < 0 ? 0L : table.RowCount;
+                table.RowCountIsExact = false;
+            }
+        }
+
         return tables;
+    }
+
+    private static string QuoteIdentifier(string identifier)
+    {
+        return $"\"{identifier.Replace("\"", "\"\"")}\"";
     }
 
     public static async Task<IReadOnlyList<SchemaColumnModel>> LoadColumnsAsync(
@@ -211,9 +252,12 @@ internal static class Db2TableAndColumnDiscovery
     private static string ReadString(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal)
-            ? string.Empty
-            : Convert.ToString(reader.GetValue(ordinal)) ?? string.Empty;
+        if (reader.IsDBNull(ordinal))
+        {
+            return string.Empty;
+        }
+
+        return (Convert.ToString(reader.GetValue(ordinal)) ?? string.Empty).TrimEnd();
     }
 
     private static string? ReadNullableString(System.Data.Common.DbDataReader reader, string columnName)

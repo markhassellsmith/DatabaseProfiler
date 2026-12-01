@@ -254,8 +254,8 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
         {
             entries.Add(new SchemaObjectEntryModel
             {
-                SchemaName = Convert.ToString(reader.GetValue(0)) ?? string.Empty,
-                Name = Convert.ToString(reader.GetValue(1)) ?? string.Empty,
+                SchemaName = (Convert.ToString(reader.GetValue(0)) ?? string.Empty).TrimEnd(),
+                Name = (Convert.ToString(reader.GetValue(1)) ?? string.Empty).TrimEnd(),
                 ScriptAvailable = reader.FieldCount < 3 || Convert.ToInt32(reader.GetValue(2)) != 0
             });
         }

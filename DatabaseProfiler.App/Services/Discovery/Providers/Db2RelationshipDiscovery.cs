@@ -112,9 +112,12 @@ internal static class Db2RelationshipDiscovery
     private static string ReadString(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal)
-            ? string.Empty
-            : Convert.ToString(reader.GetValue(ordinal)) ?? string.Empty;
+        if (reader.IsDBNull(ordinal))
+        {
+            return string.Empty;
+        }
+
+        return (Convert.ToString(reader.GetValue(ordinal)) ?? string.Empty).TrimEnd();
     }
 
     private static bool ReadBoolean(System.Data.Common.DbDataReader reader, string columnName)

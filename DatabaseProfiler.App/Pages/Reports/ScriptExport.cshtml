@@ -22,21 +22,12 @@
     </div>
 }
 
-<div class="card shadow-sm mb-3">
-    <div class="card-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-3">Server</dt>
-            <dd class="col-sm-9">@Model.ServerName</dd>
-
-            <dt class="col-sm-3">Database</dt>
-            <dd class="col-sm-9">@Model.DatabaseName</dd>
-        </dl>
-    </div>
-</div>
-
 <form method="post" asp-page-handler="Generate" class="card shadow-sm">
     <input type="hidden" asp-for="SelectedDatabaseName" />
-    <div class="card-header">Select objects to export</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>Select individual objects to export, or select all objects.</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-script-export-select-all-objects>Select all objects</button>
+    </div>
     <div class="card-body">
         <p class="text-muted mb-3">
             Choose the specific tables, views, stored procedures, functions, and user-defined types to include in the ZIP package.
@@ -270,6 +261,8 @@
         (() => {
             const selectStates = new Map();
             const clearStates = new Map();
+            let allObjectsCachedState = null;
+            const allObjectsButton = document.querySelector('[data-script-export-select-all-objects]');
             const downloadButton = document.querySelector('[data-script-export-download]');
 
             const getSectionCheckboxes = (targetSelector) => {
@@ -294,6 +287,18 @@
             const setSectionCheckboxes = (targetSelector, checked) => {
                 getSectionCheckboxes(targetSelector).forEach((checkbox) => {
                     checkbox.checked = checked;
+                });
+            };
+
+            const getAllObjectCheckboxes = () => Array.from(document.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]'))
+                .filter((checkbox) => checkbox instanceof HTMLInputElement);
+
+            const captureAllObjectState = () => getAllObjectCheckboxes().map((checkbox) => checkbox.checked);
+
+            const restoreAllObjectState = (checkedStates) => {
+                const checkboxes = getAllObjectCheckboxes();
+                checkboxes.forEach((checkbox, index) => {
+                    checkbox.checked = checkedStates[index] === true;
                 });
             };
 
@@ -367,6 +372,27 @@
                     updateDownloadButtonState();
                 });
             });
+
+            if (allObjectsButton instanceof HTMLButtonElement) {
+                allObjectsButton.textContent = 'Select all objects';
+
+                allObjectsButton.addEventListener('click', () => {
+                    if (allObjectsCachedState) {
+                        restoreAllObjectState(allObjectsCachedState);
+                        allObjectsCachedState = null;
+                        allObjectsButton.textContent = 'Select all objects';
+                        updateDownloadButtonState();
+                        return;
+                    }
+
+                    allObjectsCachedState = captureAllObjectState();
+                    getAllObjectCheckboxes().forEach((checkbox) => {
+                        checkbox.checked = true;
+                    });
+                    allObjectsButton.textContent = 'Restore original';
+                    updateDownloadButtonState();
+                });
+            }
 
             document.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]').forEach((checkbox) => {
                 if (checkbox instanceof HTMLInputElement) {

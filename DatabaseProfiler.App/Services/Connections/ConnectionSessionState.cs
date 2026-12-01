@@ -33,6 +33,8 @@ public sealed class ConnectionSessionModel
 
     public string[] SelectedReportTableValues { get; set; } = Array.Empty<string>();
 
+    public Dictionary<string, long> TableRowCountCache { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public bool IncludeTableProfileInfo { get; set; } = true;
 
     public string? ServerName { get; set; }
@@ -93,6 +95,41 @@ public static class ConnectionSessionState
         ArgumentNullException.ThrowIfNull(session);
 
         return session.GetString(ActiveReportJobSessionKey);
+    }
+
+    public static string GetTableRowCountCacheKey(string serverName, string databaseName, string schemaName, string tableName)
+    {
+        return string.Join("|", serverName, databaseName, schemaName, tableName);
+    }
+
+    public static bool TryGetCachedTableRowCount(this ISession session, string databaseName, string schemaName, string tableName, out long rowCount)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var connection = session.GetConnection();
+        if (connection is null)
+        {
+            rowCount = 0L;
+            return false;
+        }
+
+        var key = GetTableRowCountCacheKey(connection.ServerName ?? string.Empty, databaseName, schemaName, tableName);
+        return connection.TableRowCountCache.TryGetValue(key, out rowCount);
+    }
+
+    public static void SetCachedTableRowCount(this ISession session, string databaseName, string schemaName, string tableName, long rowCount)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var connection = session.GetConnection();
+        if (connection is null)
+        {
+            return;
+        }
+
+        var key = GetTableRowCountCacheKey(connection.ServerName ?? string.Empty, databaseName, schemaName, tableName);
+        connection.TableRowCountCache[key] = rowCount;
+        session.SetConnection(connection);
     }
 
     public static void SetActiveReportJobId(this ISession session, string? jobId)

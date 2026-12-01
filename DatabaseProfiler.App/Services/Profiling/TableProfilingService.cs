@@ -46,6 +46,17 @@ public sealed class TableProfilingService
                 cancellationToken);
         }
 
+        if (connection.ProviderType == DatabaseProviderType.IBMDb2)
+        {
+            return await Db2TableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                null,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
         if (string.IsNullOrWhiteSpace(connection.ServerName))
         {
             throw new InvalidOperationException("A server name is required before profiling can run.");
@@ -96,6 +107,17 @@ public sealed class TableProfilingService
                 cancellationToken);
         }
 
+        if (connection.ProviderType == DatabaseProviderType.IBMDb2)
+        {
+            return await Db2TableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                tables,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
         if (string.IsNullOrWhiteSpace(connection.ServerName))
         {
             throw new InvalidOperationException("A server name is required before profiling can run.");
@@ -125,6 +147,11 @@ public sealed class TableProfilingService
         CancellationToken cancellationToken)
     {
         var selectedTable = ResolveSelectedTable(tables, selectedTableSchemaName, selectedTableName);
+
+        if (selectedTable is null)
+        {
+            selectedTable = tables.FirstOrDefault();
+        }
 
         if (selectedTable is null)
         {

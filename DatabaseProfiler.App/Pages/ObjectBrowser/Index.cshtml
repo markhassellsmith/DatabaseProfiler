@@ -57,7 +57,20 @@
                                             Open Profiling
                                         </a>
                                     </td>
-                                    <td class="text-end">@table.RowCount</td>
+                                    <td class="text-end">
+                                        @if (table.RowCountIsExact)
+                                        {
+                                            @table.RowCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
+                                        }
+                                        else if (table.RowCount > 0)
+                                        {
+                                            @table.RowCount.ToString("N0", System.Globalization.CultureInfo.CurrentCulture)
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted" title="Db2 catalog row estimate is unavailable">Unknown</span>
+                                        }
+                                    </td>
                                     <td class="text-end">@table.ColumnCount</td>
                                     <td>@(table.HasPrimaryKey ? "Yes" : "No")</td>
                                 </tr>

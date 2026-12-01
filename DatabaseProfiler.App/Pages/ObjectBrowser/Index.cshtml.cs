@@ -71,6 +71,7 @@ public class IndexModel : PageModel
         {
             var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
             ViewModel = discovery;
+            HttpContext.Session.SetConnection(connection);
             StatusMessage = null;
         }
         catch (DatabaseMetadataProviderException ex)

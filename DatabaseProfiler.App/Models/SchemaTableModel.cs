@@ -14,5 +14,7 @@ public sealed class SchemaTableModel
 
     public long RowCount { get; set; }
 
+    public bool RowCountIsExact { get; set; }
+
     public string SchemaName { get; set; } = string.Empty;
 }

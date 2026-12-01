@@ -38,7 +38,8 @@ internal static class MySqlTableProfilingService
                 .ThenBy(table => table.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            var selectedTable = ResolveSelectedTable(availableTables, selectedTableSchemaName, selectedTableName);
+            var selectedTable = ResolveSelectedTable(availableTables, selectedTableSchemaName, selectedTableName)
+                ?? availableTables.FirstOrDefault();
             if (selectedTable is null)
             {
                 return new ProfilingViewModel
