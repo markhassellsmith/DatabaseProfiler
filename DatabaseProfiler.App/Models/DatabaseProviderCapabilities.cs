@@ -34,6 +34,7 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Profiling
                 or DatabaseFeature.Relationships,
             DatabaseProviderType.Sqlite => false,
             DatabaseProviderType.IBMDb2 => false,

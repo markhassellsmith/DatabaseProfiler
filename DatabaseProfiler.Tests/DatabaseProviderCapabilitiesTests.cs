@@ -32,8 +32,8 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.TableAndColumnDiscovery));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.ObjectBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.ScriptBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Profiling));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Relationships));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Profiling));
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MySql, DatabaseFeature.Reporting));
 
         Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ObjectBrowser));

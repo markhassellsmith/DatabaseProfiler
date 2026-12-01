@@ -93,7 +93,7 @@
             <table class="table table-sm table-hover mb-0 align-middle profiling-results-grid">
                 <thead>
                     <tr>
-                        <th style="width: 30px;"></th>
+                        <th style="width: 50px;">More</th>
                         <th>
                             <a asp-page="/Profiling/Index"
                                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
@@ -153,8 +153,10 @@
                                             data-bs-target="#@detailId" 
                                             aria-expanded="false" 
                                             aria-controls="@detailId"
-                                            title="Show/Hide Extended Profile">
-                                        <svg width="16" height="16" fill="currentColor">
+                                            aria-label="Show or hide more profile statistics"
+                                            data-bs-toggle="tooltip"
+                                            title="Show or hide more profile statistics">
+                                        <svg width="16" height="16" fill="currentColor" aria-hidden="true">
                                             <path d="M5 7l3 3 3-3H5z"/>
                                         </svg>
                                     </button>
