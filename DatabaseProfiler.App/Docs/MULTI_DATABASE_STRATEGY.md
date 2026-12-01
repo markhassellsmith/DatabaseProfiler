@@ -182,6 +182,7 @@ The following locations were verified on 28 November 2026. Package links, rather
 | MySQL, Oracle vendor alternative | `MySql.Data` | [NuGet](https://www.nuget.org/packages/MySql.Data/) | `dotnet add package MySql.Data` | Oracle's official MySQL Connector/NET. Evaluate rather than combine with `MySqlConnector`; the two packages expose overlapping connection types and should have one explicit winner for the product. |
 | MariaDB | `MySqlConnector` | [NuGet](https://www.nuget.org/packages/MySqlConnector) · [Supported servers](https://mysqlconnector.net/) | `dotnet add package MySqlConnector` | Uses the MySQL wire protocol. Test MariaDB-specific catalog, DDL, generated-column, and routine behavior separately rather than assuming it is identical to MySQL. |
 | SQLite | `Microsoft.Data.Sqlite` | [NuGet](https://www.nuget.org/packages/Microsoft.Data.Sqlite) · [Microsoft documentation](https://learn.microsoft.com/dotnet/standard/data/sqlite/) | `dotnet add package Microsoft.Data.Sqlite` | Useful for local development, demonstrations, and contract testing. It does not represent server-database schemas well enough to be the only test provider. |
+| Microsoft Access (.accdb, .mdb) | `System.Data.OleDb` with Microsoft Access Database Engine (ACE) OLE DB provider | [NuGet](https://www.nuget.org/packages/System.Data.OleDb/) · [Access Database Engine](https://www.microsoft.com/en-us/download/details.aspx?id=54920) | `dotnet add package System.Data.OleDb` | Supports modern `.accdb` and legacy `.mdb` files through ACE on Windows. Validate x64 driver availability, provider version (`Microsoft.ACE.OLEDB.12.0` or `16.0`), and file-locking behavior before marking this provider supported. |
 | IBM Db2 LUW | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) · [IBM Community Edition](https://www.ibm.com/products/db2-database/developer) | `dotnet add package Net.IBM.Data.Db2` | Practical third-party relational provider. Focus initial support on Db2 LUW (Linux/UNIX/Windows). The Windows Community Edition is free for development, testing, learning, and small-production use, with a 16 GB memory and 4-core limit. Db2 i and Db2 for z/OS are separate targets. Review IBM's current license terms and Db2 Connect requirements. |
 | SAP HANA | SAP HANA ADO.NET provider included with the SAP HANA client | [SAP HANA .NET provider documentation](https://help.sap.com/docs/HANA_CLOUD_DATABASE/f1b440ded6144a54ada97ff95dac7adf/bd3548f9c00845849fe4d883148974d1.html) | Install/select the .NET Core provider through the SAP HANA client installation | A native-client dependency differs from NuGet-only providers and must be packaged and verified for each deployment platform. |
 | Snowflake | `Snowflake.Data` | [NuGet](https://www.nuget.org/packages/Snowflake.Data/) | `dotnet add package Snowflake.Data` | Potential future data-warehouse provider, not a direct substitute for relational schema profiling until warehouse-specific semantics are designed. |
@@ -276,6 +277,10 @@ These databases can share much of a MySQL-family implementation but should retai
 ### 6. SQLite
 
 SQLite is strategically useful as a lightweight provider for development and automated integration tests. Its operational model differs from server databases, so it should not drive server-oriented abstractions by itself.
+
+### 7. Microsoft Access (.accdb and .mdb)
+
+Microsoft Access can be added as a file-based provider for both modern `.accdb` and legacy `.mdb` databases on Windows. Treat this as a separate provider profile with explicit limits around platform support, single-file locking/concurrency behavior, and metadata completeness compared to server engines.
 
 ## Phased Delivery Plan
 
@@ -372,6 +377,7 @@ Exit criteria: supported Oracle workflows meet the same product-level contract a
 
 - Add MySQL/MariaDB if product demand justifies the maintenance burden.
 - Add SQLite for local demonstrations and lightweight tests if useful.
+- Add Microsoft Access support for both `.accdb` and `.mdb` files when a Windows deployment profile and ACE dependency policy are defined.
 - Evaluate ODBC only for explicitly requested database products and versions.
 - Add provider conformance reports and a support matrix.
 - Conduct performance, cancellation, permission, connection-failure, and security hardening across providers.
@@ -646,7 +652,7 @@ If maintainers cannot directly access all target database engines, use a staged 
 #### A6.1 Validation tiers
 
 - Tier 1 (Maintainer-owned): SQL Server baseline plus one additional provider (recommended: PostgreSQL).
-- Tier 2 (Team-partner-owned): Oracle/MySQL/MariaDB/other providers validated by internal partner teams who already operate those platforms.
+- Tier 2 (Team-partner-owned): Oracle/MySQL/MariaDB/Microsoft Access (.accdb/.mdb)/other providers validated by internal partner teams who already operate those platforms.
 - Tier 3 (Deferred): Providers with no current owner remain "planned" and are not treated as production-ready.
 
 #### A6.2 Minimum evidence package per provider
@@ -683,7 +689,7 @@ A provider should not move to "supported" without all of the following:
 3. Complete SQL Server provider extraction and pass Gate 1 without behavior regression.
 4. Add the provider-aware connection model and normalize the reporting pipeline.
 5. Pass Gate 2 and deliver PostgreSQL Tier 1 from maintainer-owned testing.
-6. Run Oracle and MySQL pilot validations with partner teams.
+6. Run Oracle, MySQL, and Microsoft Access (.accdb/.mdb) pilot validations with partner teams.
 7. Promote each provider only after the evidence package is complete.
 
 This approach allows progress without waiting for full database-lab access while preserving reliability and transparency.
