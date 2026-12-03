@@ -42,6 +42,8 @@ public class ScriptExportModel : PageModel
 
     public int UserDefinedTypeCount { get; private set; }
 
+    public bool IsAccessProvider { get; private set; }
+
     public bool HasSelection => SelectedObjectValues.Length > 0;
 
     public bool IsSelected(string selectionValue) => SelectedObjectValues.Contains(selectionValue, StringComparer.OrdinalIgnoreCase);
@@ -105,11 +107,17 @@ public class ScriptExportModel : PageModel
             StatusMessage = ex.Message;
             return Page();
         }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = "Script export was canceled.";
+            return Page();
+        }
     }
 
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
     {
         var connection = HttpContext.Session.GetConnection();
+        IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             Browser = new SchemaBrowserViewModel();
@@ -160,6 +168,7 @@ public class ScriptExportModel : PageModel
         {
             var browser = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
             Browser = browser;
+            IsAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
             ViewCount = browser.ViewCount;
             StoredProcedureCount = browser.StoredProcedureCount;
             FunctionCount = browser.FunctionCount;
