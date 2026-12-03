@@ -1,9 +1,11 @@
 using System.Data.OleDb;
+using System.Runtime.Versioning;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 
 namespace DatabaseProfiler.App.Services.Discovery.Providers;
 
+[SupportedOSPlatform("windows")]
 public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
 {
     private static readonly string[] AceProviderNames =
@@ -90,22 +92,40 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         string databaseName,
         CancellationToken cancellationToken)
     {
-        var tables = await DiscoverTablesAsync(connection, databaseName, cancellationToken);
-
-        return new SchemaBrowserViewModel
+        try
         {
-            ServerName = connection.ServerName,
-            DatabaseName = databaseName,
-            TableCount = tables.Count,
-            Tables = tables,
-            Views = [],
-            Functions = [],
-            StoredProcedures = [],
-            UserDefinedTypes = []
-        };
+            await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
+            var tables = await MicrosoftAccessTableAndColumnDiscovery.LoadTablesAsync(sqlConnection, cancellationToken);
+            var accessObjects = MicrosoftAccessObjectAndScriptDiscovery.DiscoverObjects(sqlConnection);
+
+            return new SchemaBrowserViewModel
+            {
+                ServerName = connection.ServerName,
+                DatabaseName = databaseName,
+                TableCount = tables.Count,
+                Tables = tables,
+                ViewCount = accessObjects.Queries.Count,
+                Views = accessObjects.Queries,
+                FunctionCount = accessObjects.Macros.Count,
+                Functions = accessObjects.Macros,
+                StoredProcedureCount = accessObjects.Modules.Count,
+                StoredProcedures = accessObjects.Modules,
+                UserDefinedTypes = [],
+                AccessForms = accessObjects.Forms,
+                AccessReports = accessObjects.Reports
+            };
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Object discovery failed: {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Object discovery failed: {ex.Message}", ex);
+        }
     }
 
-    public Task<string?> DiscoverObjectScriptAsync(
+    public async Task<string?> DiscoverObjectScriptAsync(
         ConnectionSessionModel connection,
         string databaseName,
         string objectKind,
@@ -113,7 +133,19 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         string objectName,
         CancellationToken cancellationToken)
     {
-        throw CreateNotAvailableException();
+        try
+        {
+            await using var sqlConnection = await OpenConnectionAsync(connection, cancellationToken);
+            return await MicrosoftAccessObjectAndScriptDiscovery.DiscoverObjectScriptAsync(sqlConnection, objectKind, objectName, cancellationToken);
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Script discovery failed for '{objectName}': {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Script discovery failed for '{objectName}': {ex.Message}", ex);
+        }
     }
 
     public async Task<RelationshipBrowserViewModel> DiscoverRelationshipsAsync(
@@ -136,14 +168,8 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
-    private static DatabaseMetadataProviderException CreateNotAvailableException()
-    {
-        return new DatabaseMetadataProviderException(
-            "Microsoft Access support for this object or feature is not available in this release yet.",
-            new NotSupportedException("Microsoft Access feature is not yet implemented."));
-    }
-
-    private static async Task<OleDbConnection> OpenConnectionAsync(
+    [SupportedOSPlatform("windows")]
+    internal static async Task<OleDbConnection> OpenConnectionAsync(
         ConnectionSessionModel connection,
         CancellationToken cancellationToken)
     {

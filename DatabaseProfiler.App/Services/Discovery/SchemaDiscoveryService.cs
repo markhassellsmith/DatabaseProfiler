@@ -134,11 +134,6 @@ public sealed class SchemaDiscoveryService
             throw new InvalidOperationException("An object kind is required before script discovery can run.");
         }
 
-        if (string.IsNullOrWhiteSpace(objectSchemaName))
-        {
-            throw new InvalidOperationException("An object schema name is required before script discovery can run.");
-        }
-
         if (string.IsNullOrWhiteSpace(objectName))
         {
             throw new InvalidOperationException("An object name is required before script discovery can run.");
@@ -154,7 +149,43 @@ public sealed class SchemaDiscoveryService
             ObjectName = objectName,
             ObjectSchemaName = objectSchemaName,
             ScriptLines = scriptLines,
-            ScriptStatusMessage = scriptLines.Count == 0 ? "No CREATE script was returned for this object." : null,
+            ScriptStatusMessage = scriptLines.Count == 0 ? "No definition or script text was returned for this object." : null,
+            ServerName = connection.ServerName
+        };
+    }
+
+    public async Task<ScriptBrowserViewModel> DiscoverAccessObjectSummaryAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        string objectKind,
+        string objectName,
+        CancellationToken cancellationToken)
+    {
+        var script = await DiscoverObjectScriptAsync(connection, databaseName, objectKind, string.Empty, objectName, cancellationToken);
+        if (string.IsNullOrWhiteSpace(script))
+        {
+            return new ScriptBrowserViewModel
+            {
+                DatabaseName = databaseName,
+                ObjectKindLabel = GetObjectKindLabel(objectKind),
+                ObjectName = objectName,
+                ServerName = connection.ServerName,
+                ScriptStatusMessage = "No definition was available to summarize."
+            };
+        }
+
+        var summary = MicrosoftAccessObjectSummaryService.CreateSummary(
+            script,
+            connection.ServerName!,
+            GetObjectKindLabel(objectKind),
+            objectName);
+
+        return new ScriptBrowserViewModel
+        {
+            DatabaseName = databaseName,
+            ObjectKindLabel = GetObjectKindLabel(objectKind),
+            ObjectName = objectName,
+            ScriptLines = SplitScriptLines(summary),
             ServerName = connection.ServerName
         };
     }
@@ -182,11 +213,6 @@ public sealed class SchemaDiscoveryService
         if (string.IsNullOrWhiteSpace(objectKind))
         {
             throw new InvalidOperationException("An object kind is required before script discovery can run.");
-        }
-
-        if (string.IsNullOrWhiteSpace(objectSchemaName))
-        {
-            throw new InvalidOperationException("An object schema name is required before script discovery can run.");
         }
 
         if (string.IsNullOrWhiteSpace(objectName))
@@ -233,7 +259,11 @@ public sealed class SchemaDiscoveryService
             TableCount = objectBrowser.TableCount,
             Tables = objectBrowser.Tables,
             ViewCount = objectBrowser.ViewCount,
-            Views = objectBrowser.Views
+            Views = objectBrowser.Views,
+            UserDefinedTypeCount = objectBrowser.UserDefinedTypeCount,
+            UserDefinedTypes = objectBrowser.UserDefinedTypes,
+            AccessForms = objectBrowser.AccessForms,
+            AccessReports = objectBrowser.AccessReports
         };
     }
 
@@ -292,8 +322,13 @@ public sealed class SchemaDiscoveryService
         return objectKind.Trim().ToLowerInvariant() switch
         {
             "view" => "View",
+            "query" => "Query",
             "function" => "Function",
+            "macro" => "Macro",
             "storedprocedure" => "Stored Procedure",
+            "module" => "Module",
+            "form" => "Form",
+            "report" => "Report",
             "userdefinedtype" => "User-Defined Type",
             _ => objectKind
         };

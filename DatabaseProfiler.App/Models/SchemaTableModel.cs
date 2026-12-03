@@ -10,6 +10,12 @@ public sealed class SchemaTableModel
 
     public bool HasPrimaryKey { get; set; }
 
+    public bool IsLinkedTable { get; set; }
+
+    public string? LinkedSourceName { get; set; }
+
+    public string? LinkedConnectionString { get; set; }
+
     public string Name { get; set; } = string.Empty;
 
     public long RowCount { get; set; }

@@ -45,6 +45,10 @@ public sealed class SchemaBrowserViewModel
     public IReadOnlyList<UserDefinedTypeModel> UserDefinedTypes { get; set; } = [];
 
     public int UserDefinedTypeCount { get; set; }
+
+    public IReadOnlyList<SchemaObjectEntryModel> AccessForms { get; set; } = [];
+
+    public IReadOnlyList<SchemaObjectEntryModel> AccessReports { get; set; } = [];
 }
 
 public sealed class SchemaColumnModel

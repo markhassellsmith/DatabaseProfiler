@@ -1,10 +1,10 @@
 @page
 @model DatabaseProfiler.App.Pages.ScriptBrowser.IndexModel
 @{
-    ViewData["Title"] = "Script Browser";
+    ViewData["Title"] = Model.PageHeading;
 }
 
-<h1>Script Browser</h1>
+<h1>@Model.PageHeading</h1>
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
 {
@@ -13,12 +13,36 @@
     </div>
 }
 
-<div class="mb-3">
+<div class="mb-3 d-flex flex-wrap gap-2">
     <a asp-page="/ObjectBrowser/Index"
        asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
        class="btn btn-outline-secondary btn-sm">
         Back to Object Browser
     </a>
+
+    @if (Model.SupportsSummary)
+    {
+        <div class="btn-group btn-group-sm" role="group" aria-label="Definition display mode">
+            <a asp-page="/ScriptBrowser/Index"
+               asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+               asp-route-SelectedObjectKind="@Model.SelectedObjectKind"
+               asp-route-SelectedObjectSchemaName="@Model.SelectedObjectSchemaName"
+               asp-route-SelectedObjectName="@Model.SelectedObjectName"
+               asp-route-ViewMode="Summary"
+               class="btn @(Model.ViewMode.Equals("Definition", StringComparison.OrdinalIgnoreCase) ? "btn-outline-primary" : "btn-primary")">
+                Summary
+            </a>
+            <a asp-page="/ScriptBrowser/Index"
+               asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+               asp-route-SelectedObjectKind="@Model.SelectedObjectKind"
+               asp-route-SelectedObjectSchemaName="@Model.SelectedObjectSchemaName"
+               asp-route-SelectedObjectName="@Model.SelectedObjectName"
+               asp-route-ViewMode="Definition"
+               class="btn @(Model.ViewMode.Equals("Definition", StringComparison.OrdinalIgnoreCase) ? "btn-primary" : "btn-outline-primary")">
+                Full Definition
+            </a>
+        </div>
+    }
 </div>
 
 @if (Model.ViewModel.ScriptLines.Count == 0)
@@ -32,7 +56,10 @@ else
     <div class="card shadow-sm script-browser-card">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span>
-                CREATE script for @Model.ViewModel.ObjectKindLabel <strong>@Model.ViewModel.ObjectDisplayName</strong>
+                @(Model.SupportsSummary && !Model.ViewMode.Equals("Definition", StringComparison.OrdinalIgnoreCase)
+                    ? "Summary for"
+                    : Model.IsAccessProvider ? "Definition / metadata for" : "CREATE script for")
+                @Model.ViewModel.ObjectKindLabel <strong>@Model.ViewModel.ObjectDisplayName</strong>
             </span>
             <span class="text-muted small">Line-numbered view</span>
         </div>

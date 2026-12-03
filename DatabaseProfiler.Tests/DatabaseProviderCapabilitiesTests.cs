@@ -43,8 +43,12 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.TableAndColumnDiscovery));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ScriptBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Relationships));
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Profiling));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Profiling));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Reporting));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ScriptExport));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.Erd));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.ObjectBrowser));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.IBMDb2, DatabaseFeature.TableAndColumnDiscovery));

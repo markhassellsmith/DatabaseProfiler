@@ -22,6 +22,8 @@ public class IndexModel : PageModel
 
     public SchemaBrowserViewModel ViewModel { get; private set; } = new();
 
+    public bool IsAccessProvider { get; private set; }
+
     public string? StatusMessage { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
@@ -39,6 +41,7 @@ public class IndexModel : PageModel
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
     {
         var connection = HttpContext.Session.GetConnection();
+        IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new SchemaBrowserViewModel();
@@ -71,6 +74,7 @@ public class IndexModel : PageModel
         {
             var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
             ViewModel = discovery;
+            IsAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
             HttpContext.Session.SetConnection(connection);
             StatusMessage = null;
         }

@@ -43,7 +43,12 @@ public static class DatabaseProviderCapabilities
             DatabaseProviderType.MicrosoftAccess => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
-                or DatabaseFeature.Relationships,
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Relationships
+                or DatabaseFeature.Profiling
+                or DatabaseFeature.Reporting
+                or DatabaseFeature.ScriptExport
+                or DatabaseFeature.Erd,
             DatabaseProviderType.IBMDb2 => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser

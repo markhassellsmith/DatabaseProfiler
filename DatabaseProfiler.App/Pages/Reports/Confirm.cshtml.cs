@@ -125,7 +125,12 @@ public class ConfirmModel : PageModel
 
         HttpContext.Session.ClearActiveReportJobId();
 
-        return File(report.Content, report.ContentType, report.FileName);
+        var connection = HttpContext.Session.GetConnection();
+        var fileName = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess
+            ? CreateAccessDownloadName(connection.SelectedDatabaseName ?? DatabaseName, "TableReport")
+            : report.FileName;
+
+        return File(report.Content, report.ContentType, fileName);
     }
 
     private Task LoadSelectionAsync()
@@ -175,6 +180,28 @@ public class ConfirmModel : PageModel
         return HttpContext.Session.GetActiveReportJobId();
     }
 
+    private static string CreateAccessDownloadName(string? databaseName, string reportKind)
+    {
+        var safeDatabaseName = string.IsNullOrWhiteSpace(databaseName) ? "Database" : databaseName.Trim();
+        foreach (var invalidCharacter in System.IO.Path.GetInvalidFileNameChars())
+        {
+            safeDatabaseName = safeDatabaseName.Replace(invalidCharacter, '_');
+        }
+
+        if (string.IsNullOrWhiteSpace(safeDatabaseName))
+        {
+            safeDatabaseName = "Database";
+        }
+
+        if (safeDatabaseName.Length > 80)
+        {
+            safeDatabaseName = safeDatabaseName[..80];
+        }
+
+        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        return $"{safeDatabaseName}_{reportKind}_{timestamp}.xlsx";
+    }
+
     private static SchemaTableModel? ParseSelectionValue(string selectionValue)
     {
         if (string.IsNullOrWhiteSpace(selectionValue))
@@ -183,15 +210,24 @@ public class ConfirmModel : PageModel
         }
 
         var parts = selectionValue.Split('|', 2, StringSplitOptions.TrimEntries);
-        if (parts.Length != 2)
+        if (parts.Length == 2)
         {
-            return null;
+            return new SchemaTableModel
+            {
+                SchemaName = parts[0],
+                Name = parts[1]
+            };
         }
 
-        return new SchemaTableModel
+        if (parts.Length == 1)
         {
-            SchemaName = parts[0],
-            Name = parts[1]
-        };
+            return new SchemaTableModel
+            {
+                SchemaName = string.Empty,
+                Name = parts[0]
+            };
+        }
+
+        return null;
     }
 }

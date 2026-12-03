@@ -28,7 +28,50 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? SelectedObjectName { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string ViewMode { get; set; } = "Summary";
+
     public ScriptBrowserViewModel ViewModel { get; private set; } = new();
+
+    public bool IsAccessProvider { get; private set; }
+
+    public bool SupportsSummary => IsAccessProvider
+        && (string.Equals(SelectedObjectKind, "Form", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(SelectedObjectKind, "Report", StringComparison.OrdinalIgnoreCase));
+
+    public string PageHeading
+    {
+        get
+        {
+            if (!IsAccessProvider)
+            {
+                return "Script Browser";
+            }
+
+            var objectKind = ViewModel.ObjectKindLabel;
+            if (string.IsNullOrWhiteSpace(objectKind))
+            {
+                return "Access Object";
+            }
+
+            if (SupportsSummary)
+            {
+                return string.Equals(ViewMode, "Definition", StringComparison.OrdinalIgnoreCase)
+                    ? $"{objectKind} Definition"
+                    : $"{objectKind} Summary";
+            }
+
+            return objectKind switch
+            {
+                "Query" => "Query Definition",
+                "Macro" => "Macro Definition",
+                "Module" => "Module Code",
+                "Form" => "Form Definition",
+                "Report" => "Report Definition",
+                _ => $"{objectKind} Definition"
+            };
+        }
+    }
 
     public string? StatusMessage { get; private set; }
 
@@ -47,6 +90,7 @@ public class IndexModel : PageModel
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
     {
         var connection = HttpContext.Session.GetConnection();
+        IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new ScriptBrowserViewModel();
@@ -71,7 +115,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(SelectedObjectKind) || string.IsNullOrWhiteSpace(SelectedObjectSchemaName) || string.IsNullOrWhiteSpace(SelectedObjectName))
+        if (string.IsNullOrWhiteSpace(SelectedObjectKind) || string.IsNullOrWhiteSpace(SelectedObjectName))
         {
             ViewModel = new ScriptBrowserViewModel();
             StatusMessage = "Select an object to view its script.";
@@ -80,13 +124,22 @@ public class IndexModel : PageModel
 
         try
         {
-            var discovery = await _schemaDiscoveryService.DiscoverScriptBrowserAsync(
-                connection,
-                SelectedDatabaseName,
-                SelectedObjectKind,
-                SelectedObjectSchemaName,
-                SelectedObjectName,
-                cancellationToken);
+            var useSummary = SupportsSummary
+                && !string.Equals(ViewMode, "Definition", StringComparison.OrdinalIgnoreCase);
+            var discovery = useSummary
+                ? await _schemaDiscoveryService.DiscoverAccessObjectSummaryAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    SelectedObjectKind,
+                    SelectedObjectName,
+                    cancellationToken)
+                : await _schemaDiscoveryService.DiscoverScriptBrowserAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    SelectedObjectKind,
+                    SelectedObjectSchemaName ?? string.Empty,
+                    SelectedObjectName,
+                    cancellationToken);
 
             ViewModel = discovery;
             StatusMessage = discovery.ScriptStatusMessage;

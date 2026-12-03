@@ -14,6 +14,8 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
         var tableNames = LoadTableNames(connection);
         var tables = new List<SchemaTableModel>(tableNames.Count);
 
+        var tableMetadata = TryLoadDaoTableMetadata(connection.DataSource);
+
         foreach (var tableName in tableNames)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -21,6 +23,7 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
             var columns = LoadColumnRows(connection, tableName);
             var primaryKeys = LoadPrimaryKeyColumns(connection, tableName);
             var rowCount = await CountRowsAsync(connection, tableName, cancellationToken);
+            tableMetadata.TryGetValue(tableName, out var daoMetadata);
 
             tables.Add(new SchemaTableModel
             {
@@ -28,6 +31,9 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
                 Name = tableName,
                 ColumnCount = columns.Rows.Count,
                 HasPrimaryKey = primaryKeys.Count > 0,
+                IsLinkedTable = daoMetadata?.IsLinked == true,
+                LinkedSourceName = daoMetadata?.SourceTableName,
+                LinkedConnectionString = daoMetadata?.ConnectionString,
                 RowCount = rowCount,
                 RowCountIsExact = true
             });
@@ -111,6 +117,23 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
         }
 
         return tables.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static IReadOnlyDictionary<string, MicrosoftAccessDaoCatalog.DaoTableMetadata> TryLoadDaoTableMetadata(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return new Dictionary<string, MicrosoftAccessDaoCatalog.DaoTableMetadata>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        try
+        {
+            return MicrosoftAccessDaoCatalog.DiscoverObjects(filePath).Tables;
+        }
+        catch (InvalidOperationException)
+        {
+            return new Dictionary<string, MicrosoftAccessDaoCatalog.DaoTableMetadata>(StringComparer.OrdinalIgnoreCase);
+        }
     }
 
     private static DataTable LoadColumnRows(OleDbConnection connection, string tableName)

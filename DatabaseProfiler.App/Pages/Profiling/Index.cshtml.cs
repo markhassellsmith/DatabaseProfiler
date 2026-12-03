@@ -193,11 +193,20 @@ public class IndexModel : PageModel
                 SelectedTableName = parts[1];
                 return;
             }
+
+            if (parts.Length == 1)
+            {
+                SelectedTableSchemaName = string.Empty;
+                SelectedTableName = parts[0];
+                return;
+            }
         }
 
-        if (!string.IsNullOrWhiteSpace(SelectedTableSchemaName) && !string.IsNullOrWhiteSpace(SelectedTableName))
+        if (!string.IsNullOrWhiteSpace(SelectedTableName))
         {
-            SelectedTableSelectionValue = $"{SelectedTableSchemaName}|{SelectedTableName}";
+            SelectedTableSelectionValue = string.IsNullOrWhiteSpace(SelectedTableSchemaName)
+                ? SelectedTableName
+                : $"{SelectedTableSchemaName}|{SelectedTableName}";
         }
     }
 

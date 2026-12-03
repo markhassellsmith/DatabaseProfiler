@@ -218,17 +218,25 @@ public sealed class ErdGenerationService
 
         foreach (var id in selectedTableIds)
         {
-            // Format: "SchemaName|TableName"
-            var parts = id.Split('|');
-            if (parts.Length != 2)
-                continue;
+            var parts = id.Split('|', 2, StringSplitOptions.TrimEntries);
+            string? schemaName;
+            string tableName;
 
-            var schemaName = parts[0];
-            var tableName = parts[1];
+            if (parts.Length == 2)
+            {
+                schemaName = parts[0];
+                tableName = parts[1];
+            }
+            else
+            {
+                schemaName = string.Empty;
+                tableName = parts[0];
+            }
 
             var table = allTables.FirstOrDefault(t =>
-                t.SchemaName.Equals(schemaName, StringComparison.OrdinalIgnoreCase) &&
-                t.Name.Equals(tableName, StringComparison.OrdinalIgnoreCase));
+                t.SchemaName.Equals(schemaName ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
+                t.Name.Equals(tableName, StringComparison.OrdinalIgnoreCase))
+                ?? allTables.FirstOrDefault(t => t.Name.Equals(tableName, StringComparison.OrdinalIgnoreCase));
 
             if (table != null)
             {
@@ -244,8 +252,11 @@ public sealed class ErdGenerationService
     /// </summary>
     private static bool IsTableSelected(string schemaName, string tableName, List<string> selectedTableIds)
     {
-        var selectionValue = $"{schemaName}|{tableName}";
-        return selectedTableIds.Contains(selectionValue, StringComparer.OrdinalIgnoreCase);
+        var schemaQualifiedValue = $"{schemaName}|{tableName}";
+        var schemaLessValue = tableName;
+        return selectedTableIds.Contains(schemaQualifiedValue, StringComparer.OrdinalIgnoreCase)
+               || (string.IsNullOrWhiteSpace(schemaName)
+                   && selectedTableIds.Contains(schemaLessValue, StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -302,7 +313,9 @@ public sealed class ErdGenerationService
         // Header
         sb.AppendLine($"# Entity-Relationship Diagram: {databaseName}");
         sb.AppendLine();
-        sb.AppendLine($"**Server:** {connection.ServerName}  ");
+        sb.AppendLine(connection.ProviderType == DatabaseProviderType.MicrosoftAccess
+            ? $"**File:** {Path.GetFileName(connection.ServerName ?? string.Empty)}  "
+            : $"**Server:** {connection.ServerName}  ");
         sb.AppendLine($"**Database:** {databaseName}  ");
         sb.AppendLine($"**Generated:** {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC  ");
         sb.AppendLine($"**Tables:** {selectedTables.Count}  ");
@@ -460,6 +473,11 @@ public sealed class ErdGenerationService
 
     private static string QuoteQualifiedIdentifier(DatabaseProviderType providerType, string schemaName, string objectName)
     {
+        if (providerType == DatabaseProviderType.MicrosoftAccess || string.IsNullOrWhiteSpace(schemaName))
+        {
+            return QuoteIdentifier(providerType, objectName);
+        }
+
         return $"{QuoteIdentifier(providerType, schemaName)}.{QuoteIdentifier(providerType, objectName)}";
     }
 
@@ -476,6 +494,11 @@ public sealed class ErdGenerationService
 
     private static string FormatColumnDataType(DatabaseProviderType providerType, SchemaColumnModel column)
     {
+        if (providerType == DatabaseProviderType.MicrosoftAccess)
+        {
+            return FormatAccessColumnDataType(column);
+        }
+
         if (providerType != DatabaseProviderType.PostgreSql)
         {
             return column.DataType;
@@ -504,6 +527,38 @@ public sealed class ErdGenerationService
         }
 
         return column.DataType;
+    }
+
+    private static string FormatAccessColumnDataType(SchemaColumnModel column)
+    {
+        var normalized = column.DataType.Trim().ToLowerInvariant();
+
+        if (normalized is "wchar" or "varchar" or "varwchar" or "char")
+        {
+            return column.MaxLength.HasValue ? $"TEXT({column.MaxLength.Value})" : "TEXT";
+        }
+
+        if (normalized is "bstr" or "longvarchar" or "longvarwchar")
+        {
+            return "MEMO";
+        }
+
+        return normalized switch
+        {
+            "smallint" => "SHORT",
+            "integer" or "long" => "LONG",
+            "tinyint" => "BYTE",
+            "single" => "SINGLE",
+            "double" => "DOUBLE",
+            "decimal" or "numeric" => column.PrecisionValue.HasValue
+                ? $"DECIMAL({column.PrecisionValue.Value}{(column.ScaleValue.HasValue ? $",{column.ScaleValue.Value}" : string.Empty)})"
+                : "DECIMAL",
+            "currency" => "CURRENCY",
+            "dbdate" or "date" or "dbtime" or "dbtimestamp" => "DATETIME",
+            "yesno" or "boolean" => "YESNO",
+            "binary" or "varbinary" or "longvarbinary" => "BINARY",
+            _ => column.DataType
+        };
     }
 
     private static string FormatIdentity(DatabaseProviderType providerType, SchemaColumnModel column)
