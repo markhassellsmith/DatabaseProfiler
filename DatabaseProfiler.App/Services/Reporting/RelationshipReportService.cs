@@ -291,9 +291,15 @@ public sealed class RelationshipReportService
     private static string CreateFileName(string serverName, string databaseName)
     {
         var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var safeServerName = SanitizeFileName(serverName);
         var safeDatabaseName = SanitizeFileName(databaseName);
-        return $"Relationships_{safeServerName}_{safeDatabaseName}_{timestamp}.xlsx";
+
+        if (IsAccessFilePath(serverName))
+        {
+            return $"{safeDatabaseName}_RelationshipReport_{timestamp}.xlsx";
+        }
+
+        var safeServerName = SanitizeFileName(serverName);
+        return $"{safeDatabaseName}_RelationshipReport_{timestamp}.xlsx";
     }
 
     // Helper methods (matching TableReportService pattern)
@@ -382,6 +388,18 @@ public sealed class RelationshipReportService
         }
 
         return cell;
+    }
+
+    private static bool IsAccessFilePath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(value.Trim().Trim('"'));
+        return extension.Equals(".accdb", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".mdb", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string SanitizeFileName(string value)

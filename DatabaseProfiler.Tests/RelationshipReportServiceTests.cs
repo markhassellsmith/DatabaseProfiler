@@ -78,7 +78,25 @@ public sealed class RelationshipReportServiceTests
             Assert.IsFalse(result.FileName.Contains(invalidCharacter));
         }
 
-        StringAssert.StartsWith(result.FileName, "Relationships_");
+        StringAssert.StartsWith(result.FileName, "Db_Name_RelationshipReport_");
         StringAssert.EndsWith(result.FileName, ".xlsx");
+    }
+
+    [TestMethod]
+    public void GenerateExcelReport_OmitsAccessFilePath_FromDownloadName()
+    {
+        var model = new RelationshipBrowserViewModel
+        {
+            Relationships = []
+        };
+
+        var result = _service.GenerateExcelReport(
+            model,
+            "C:\\Users\\Mark\\repo\\DatabaseProfiler.App\\App_Data\\AccessUploads\\0123456789abcdef0123456789abcdef_Northwind.accdb",
+            "Northwind");
+
+        Assert.IsFalse(result.FileName.Contains("AccessUploads", StringComparison.OrdinalIgnoreCase));
+        Assert.IsFalse(result.FileName.Contains(".accdb", StringComparison.OrdinalIgnoreCase));
+        Assert.IsTrue(result.FileName.Length < 100);
     }
 }

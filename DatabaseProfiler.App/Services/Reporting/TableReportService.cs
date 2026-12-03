@@ -181,7 +181,7 @@ public sealed class TableReportService
             LargestRowTableRowCount = largestRowTable.RowCount,
             SmallestColumnTableColumnCount = smallestColumnTable.ColumnCount,
             SmallestColumnTableName = smallestColumnTable.DisplayName,
-            ServerName = connection.ServerName,
+            ServerName = GetReportSourceName(connection),
             Tables = reportTables
         };
     }
@@ -377,6 +377,7 @@ public sealed class TableReportService
         AppendTitleRow(sheetData, 4U, "Tables", TitleStyleIndex);
         AppendHeaderRow(sheetData, "Table", "Rows", "Columns", "Primary key", "Profile info", "Link to Table");
 
+        var hyperlinks = new List<Hyperlink>();
         var rowIndex = 0;
         foreach (var table in report.Tables)
         {
@@ -393,9 +394,14 @@ public sealed class TableReportService
             // Add hyperlink cell if table has a detail sheet
             if (tableSheetNames.TryGetValue(table.DisplayName, out var sheetName))
             {
-                var hyperlinkFormula = $"HYPERLINK(\"#{sheetName}!A1\",\"View details for {table.DisplayName}\")";
-                var hyperlinkCell = CreateFormulaCell(hyperlinkFormula, HyperlinkStyleIndex);
-                row.Append(hyperlinkCell);
+                row.Append(CreateTextCell($"View details for {table.DisplayName}", HyperlinkStyleIndex));
+                var rowNumber = sheetData.Elements<Row>().Count() + 1;
+                hyperlinks.Add(new Hyperlink
+                {
+                    Reference = $"F{rowNumber}",
+                    Location = CreateInternalLocation(sheetName, "A1"),
+                    Display = $"View details for {table.DisplayName}"
+                });
             }
             else
             {
@@ -403,6 +409,11 @@ public sealed class TableReportService
             }
 
             sheetData.AppendChild(row);
+        }
+
+        if (hyperlinks.Count > 0)
+        {
+            sheetPart.Worksheet.Append(new Hyperlinks(hyperlinks));
         }
 
         sheets.Append(new Sheet
@@ -439,9 +450,16 @@ public sealed class TableReportService
         var firstRow = sheetData.Elements<Row>().FirstOrDefault();
         if (firstRow is not null)
         {
-            var hyperlinkCell = CreateFormulaCell("HYPERLINK(\"#Summary!A1\",\"Back to Summary\")", HyperlinkStyleIndex);
+            var hyperlinkCell = CreateTextCell("Back to Summary", HyperlinkStyleIndex);
             hyperlinkCell.CellReference = "H1";
             firstRow.Append(hyperlinkCell);
+            sheetPart.Worksheet.Append(new Hyperlinks(
+                new Hyperlink
+                {
+                    Reference = "H1",
+                    Location = CreateInternalLocation("Summary", "A1"),
+                    Display = "Back to Summary"
+                }));
         }
 
         AppendTextRow(sheetData, BoldTextStyleIndex, "Rows", table.RowCount.ToString(CultureInfo.InvariantCulture), "Columns", table.ColumnCount.ToString(CultureInfo.InvariantCulture));
@@ -841,13 +859,25 @@ public sealed class TableReportService
 
     private static string CreateFileName(TableReportModel report)
     {
-        var server = SanitizeFileName(report.ServerName ?? "Server");
         var database = SanitizeFileName(report.DatabaseName ?? "Database");
         var timestamp = report.GeneratedOnUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var reportKind = report.IncludeTableDetailSheets
             ? "TableReport"
             : "DatabaseReport";
+
+        if (IsAccessFilePath(report.ServerName))
+        {
+            return $"{database}_{reportKind}_{timestamp}.xlsx";
+        }
+
+        var server = SanitizeFileName(report.ServerName ?? "Server");
         return $"{server}_{database}_{reportKind}_{timestamp}.xlsx";
+    }
+
+    private static string CreateInternalLocation(string sheetName, string cellReference)
+    {
+        var escapedSheetName = sheetName.Replace("'", "''", StringComparison.Ordinal);
+        return $"'{escapedSheetName}'!{cellReference}";
     }
 
     private static string CreateSheetName(string displayName, ISet<string> usedSheetNames)
@@ -883,6 +913,36 @@ public sealed class TableReportService
         return columnName;
     }
 
+    private static string GetReportSourceName(ConnectionSessionModel connection)
+    {
+        if (connection.ProviderType != DatabaseProviderType.MicrosoftAccess
+            || string.IsNullOrWhiteSpace(connection.ServerName))
+        {
+            return connection.ServerName ?? string.Empty;
+        }
+
+        var fileName = Path.GetFileName(connection.ServerName.Trim().Trim('"'));
+        var separatorIndex = fileName.IndexOf('_');
+        if (separatorIndex > 0 && separatorIndex == 32 && fileName[..separatorIndex].All(Uri.IsHexDigit))
+        {
+            fileName = fileName[(separatorIndex + 1)..];
+        }
+
+        return string.IsNullOrWhiteSpace(fileName) ? "Microsoft Access file" : fileName;
+    }
+
+    private static bool IsAccessFilePath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(value.Trim().Trim('"'));
+        return extension.Equals(".accdb", StringComparison.OrdinalIgnoreCase)
+               || extension.Equals(".mdb", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string SanitizeFileName(string value)
     {
         foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
@@ -890,7 +950,13 @@ public sealed class TableReportService
             value = value.Replace(invalidCharacter, '_');
         }
 
-        return string.IsNullOrWhiteSpace(value) ? "Report" : value;
+        value = value.Trim();
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "Report";
+        }
+
+        return value.Length <= 80 ? value : value[..80];
     }
 
     private static readonly HashSet<char> InvalidSheetNameCharacters = new([':', '\\', '/', '?', '*', '[', ']']);
