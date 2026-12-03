@@ -106,19 +106,23 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
                 """, cancellationToken);
 
             var functions = await LoadObjectEntriesAsync(sqlConnection, """
-                SELECT routine_schema, routine_name
-                FROM information_schema.routines
-                WHERE routine_type = 'FUNCTION'
-                  AND routine_schema NOT IN ('information_schema', 'pg_catalog')
-                ORDER BY routine_schema, routine_name;
+                SELECT DISTINCT ns.nspname AS routine_schema, p.proname AS routine_name
+                FROM pg_proc p
+                INNER JOIN pg_namespace ns ON ns.oid = p.pronamespace
+                WHERE p.prokind IN ('f', 'a', 'w')
+                  AND ns.nspname NOT IN ('information_schema', 'pg_catalog')
+                  AND ns.nspname NOT LIKE 'pg_toast%'
+                ORDER BY ns.nspname, p.proname;
                 """, cancellationToken);
 
             var procedures = await LoadObjectEntriesAsync(sqlConnection, """
-                SELECT routine_schema, routine_name
-                FROM information_schema.routines
-                WHERE routine_type = 'PROCEDURE'
-                  AND routine_schema NOT IN ('information_schema', 'pg_catalog')
-                ORDER BY routine_schema, routine_name;
+                SELECT DISTINCT ns.nspname AS routine_schema, p.proname AS routine_name
+                FROM pg_proc p
+                INNER JOIN pg_namespace ns ON ns.oid = p.pronamespace
+                WHERE p.prokind = 'p'
+                  AND ns.nspname NOT IN ('information_schema', 'pg_catalog')
+                  AND ns.nspname NOT LIKE 'pg_toast%'
+                ORDER BY ns.nspname, p.proname;
                 """, cancellationToken);
 
             return new SchemaBrowserViewModel
@@ -281,8 +285,7 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
             Database = string.IsNullOrWhiteSpace(databaseName) ? "postgres" : databaseName,
             Username = connection.UserName,
             Password = connection.Password,
-            SslMode = SslMode.Prefer,
-            TrustServerCertificate = true
+            SslMode = SslMode.Prefer
         };
 
         if (port.HasValue)
