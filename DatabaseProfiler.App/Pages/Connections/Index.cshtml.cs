@@ -9,12 +9,16 @@ namespace DatabaseProfiler.App.Pages.Connections;
 
 public class IndexModel : PageModel
 {
+    private const string AnonymousSavedConnectionScopeCookie = "DatabaseProfiler.SavedConnections.Scope";
+
     private readonly IDatabaseMetadataProviderResolver _providerResolver;
+    private readonly ISavedConnectionStore _savedConnectionStore;
     private readonly IWebHostEnvironment _environment;
 
-    public IndexModel(IDatabaseMetadataProviderResolver providerResolver, IWebHostEnvironment environment)
+    public IndexModel(IDatabaseMetadataProviderResolver providerResolver, ISavedConnectionStore savedConnectionStore, IWebHostEnvironment environment)
     {
         _providerResolver = providerResolver;
+        _savedConnectionStore = savedConnectionStore;
         _environment = environment;
     }
 
@@ -24,6 +28,15 @@ public class IndexModel : PageModel
     [BindProperty]
     public IFormFile? AccessDatabaseFile { get; set; }
 
+    [BindProperty]
+    public string? SelectedSavedConnectionId { get; set; }
+
+    [BindProperty]
+    public string? NewSavedConnectionName { get; set; }
+
+    [BindProperty]
+    public bool SaveAsNewConnection { get; set; }
+
     [TempData]
     public string? ConnectedServerName { get; set; }
 
@@ -32,13 +45,20 @@ public class IndexModel : PageModel
 
     public string? AccessSelectedFileName { get; private set; }
 
+    public string? SavedConnectionStatusMessage { get; private set; }
+
     public SelectList DatabaseProviders { get; private set; } = default!;
+
+    public SelectList SavedConnections { get; private set; } = default!;
 
     public SelectList AuthenticationMethods { get; private set; } = default!;
 
     public void OnGet()
     {
+        var userScopeId = GetOrCreateSavedConnectionUserScopeId();
+
         DatabaseProviders = CreateDatabaseProviders();
+        SavedConnections = CreateSavedConnectionsSelectList(userScopeId, SelectedSavedConnectionId);
         AuthenticationMethods = CreateAuthenticationMethods();
 
         var existingConnection = HttpContext.Session.GetConnection();
@@ -60,8 +80,25 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
+        var userScopeId = GetOrCreateSavedConnectionUserScopeId();
+
         DatabaseProviders = CreateDatabaseProviders();
+        SavedConnections = CreateSavedConnectionsSelectList(userScopeId, SelectedSavedConnectionId);
         AuthenticationMethods = CreateAuthenticationMethods();
+
+        if (!string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
+        {
+            try
+            {
+                ApplySavedConnectionPayload(_savedConnectionStore.LoadPayload(userScopeId, SelectedSavedConnectionId));
+            }
+            catch (InvalidOperationException ex)
+            {
+                ModelState.AddModelError(nameof(SelectedSavedConnectionId), ex.Message);
+                return Page();
+            }
+        }
+
         ConnectedServerName = Input.ServerName;
 
         string? uploadedAccessFilePath = null;
@@ -94,6 +131,11 @@ public class IndexModel : PageModel
             }
         }
 
+        if (Input.ProviderType == DatabaseProviderType.MicrosoftAccess && !string.IsNullOrWhiteSpace(Input.ServerName))
+        {
+            AccessSelectedFileName ??= GetFriendlyAccessFileName(Input.ServerName);
+        }
+
         if (string.IsNullOrWhiteSpace(Input.ServerName))
         {
             ModelState.AddModelError(nameof(Input.ServerName), "A server name is required.");
@@ -101,6 +143,7 @@ public class IndexModel : PageModel
         }
 
         if ((Input.ProviderType == DatabaseProviderType.PostgreSql
+             || Input.ProviderType == DatabaseProviderType.Oracle
              || Input.ProviderType == DatabaseProviderType.MySql
              || Input.ProviderType == DatabaseProviderType.IBMDb2)
             && Input.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough)
@@ -141,7 +184,16 @@ public class IndexModel : PageModel
         catch (DatabaseMetadataProviderException ex)
         {
             TryDeleteUploadedAccessFile(uploadedAccessFilePath);
-            ModelState.AddModelError(string.Empty, $"Could not connect: {ex.Message}");
+
+            var providerMessage = ex.Message;
+            if (Input.ProviderType == DatabaseProviderType.Oracle
+                && ex.InnerException is not null
+                && providerMessage.IndexOf("ORA-", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                providerMessage = $"{providerMessage} ({ex.InnerException.Message})";
+            }
+
+            ModelState.AddModelError(string.Empty, $"Could not connect: {providerMessage}");
             return Page();
         }
         catch (InvalidOperationException ex)
@@ -159,11 +211,166 @@ public class IndexModel : PageModel
 
         HttpContext.Session.SetConnection(connection);
 
-        ConnectionStatus = Input.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough
+        var statusMessage = Input.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough
             ? "Using Windows trusted pass-through. No separate database credentials are required if your Windows account already has access."
             : "Connection established for the current session.";
 
+        if (SaveAsNewConnection)
+        {
+            var payload = BuildSavedConnectionPayload(connection);
+            var standardizedProfileName = BuildStandardSavedConnectionName(payload);
+
+            try
+            {
+                _savedConnectionStore.SaveNewProfile(userScopeId, standardizedProfileName, payload);
+                statusMessage += $" Saved connection '{standardizedProfileName}' was created.";
+            }
+            catch (InvalidOperationException ex)
+            {
+                statusMessage += $" Saved connection was not created: {ex.Message}";
+            }
+        }
+
+        ConnectionStatus = statusMessage;
         return RedirectToPage("/Databases/Index");
+    }
+
+    public IActionResult OnPostDeleteSavedConnection()
+    {
+        var userScopeId = GetOrCreateSavedConnectionUserScopeId();
+
+        DatabaseProviders = CreateDatabaseProviders();
+        SavedConnections = CreateSavedConnectionsSelectList(userScopeId, SelectedSavedConnectionId);
+        AuthenticationMethods = CreateAuthenticationMethods();
+
+        if (string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
+        {
+            SavedConnectionStatusMessage = "Select a saved connection before deleting.";
+            return Page();
+        }
+
+        try
+        {
+            _savedConnectionStore.DeleteProfile(userScopeId, SelectedSavedConnectionId);
+            SelectedSavedConnectionId = string.Empty;
+            SavedConnectionStatusMessage = "Saved connection deleted.";
+            SavedConnections = CreateSavedConnectionsSelectList(userScopeId, SelectedSavedConnectionId);
+        }
+        catch (InvalidOperationException ex)
+        {
+            SavedConnectionStatusMessage = ex.Message;
+        }
+
+        return Page();
+    }
+
+    private SelectList CreateSavedConnectionsSelectList(string userScopeId, string? selectedSavedConnectionId)
+    {
+        var items = new List<SelectListItem>
+        {
+            new("Manual entry (not saved)", string.Empty)
+        };
+
+        var profiles = _savedConnectionStore.ListProfiles(userScopeId);
+        if (profiles.Count > 0)
+        {
+            items.Add(new SelectListItem("──────────", "__separator__")
+            {
+                Disabled = true
+            });
+        }
+
+        foreach (var profile in profiles)
+        {
+            items.Add(new SelectListItem(profile.Name, profile.Id));
+        }
+
+        return new SelectList(items, "Value", "Text", selectedSavedConnectionId ?? string.Empty);
+    }
+
+    private string GetOrCreateSavedConnectionUserScopeId()
+    {
+        if (User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(User.Identity.Name))
+        {
+            return $"auth:{User.Identity.Name}";
+        }
+
+        if (Request.Cookies.TryGetValue(AnonymousSavedConnectionScopeCookie, out var existingScopeId)
+            && Guid.TryParse(existingScopeId, out _))
+        {
+            return $"anon:{existingScopeId}";
+        }
+
+        var generatedScopeId = Guid.NewGuid().ToString("N");
+        Response.Cookies.Append(AnonymousSavedConnectionScopeCookie, generatedScopeId, new CookieOptions
+        {
+            HttpOnly = true,
+            IsEssential = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Expires = DateTimeOffset.UtcNow.AddYears(2)
+        });
+
+        return $"anon:{generatedScopeId}";
+    }
+
+    private void ApplySavedConnectionPayload(SavedConnectionPayload payload)
+    {
+        Input.ProviderType = payload.ProviderType;
+        Input.AuthenticationMethod = payload.AuthenticationMethod;
+        Input.ServerName = payload.ServerName;
+        Input.UserName = payload.UserName;
+        Input.Password = payload.Password;
+    }
+
+    private static SavedConnectionPayload BuildSavedConnectionPayload(ConnectionSessionModel connection)
+    {
+        return new SavedConnectionPayload
+        {
+            ProviderType = connection.ProviderType,
+            AuthenticationMethod = connection.AuthenticationMethod,
+            ServerName = connection.ServerName ?? string.Empty,
+            UserName = connection.UserName,
+            Password = connection.Password
+        };
+    }
+
+    private static string BuildStandardSavedConnectionName(SavedConnectionPayload payload)
+    {
+        var providerPart = payload.ProviderType switch
+        {
+            DatabaseProviderType.SqlServer => "SQLServer",
+            DatabaseProviderType.MicrosoftAccess => "MicrosoftAccess",
+            _ => ToNamePart(DatabaseProviderCapabilities.GetDisplayName(payload.ProviderType), payload.ProviderType.ToString())
+        };
+
+        var serverPart = payload.ProviderType == DatabaseProviderType.MicrosoftAccess
+            ? ToNamePart(GetFriendlyAccessFileName(payload.ServerName), "LocalFile")
+            : ToNamePart(payload.ServerName, "Server");
+
+        var userPart = payload.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough
+            ? "WindowsTrusted"
+            : ToNamePart(payload.UserName, "DbUser");
+
+        return $"{providerPart}-{serverPart}-{userPart}";
+    }
+
+    private static string ToNamePart(string? raw, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        var part = raw.Trim();
+        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
+        {
+            part = part.Replace(invalidCharacter, '-');
+        }
+
+        part = part.Replace(' ', '-');
+
+        return string.IsNullOrWhiteSpace(part) ? fallback : part;
     }
 
     private static SelectList CreateDatabaseProviders()
@@ -174,8 +381,8 @@ public class IndexModel : PageModel
             new SelectListItem("PostgreSQL", DatabaseProviderType.PostgreSql.ToString()),
             new SelectListItem("MySQL", DatabaseProviderType.MySql.ToString()),
             new SelectListItem("IBM Db2", DatabaseProviderType.IBMDb2.ToString()),
+            new SelectListItem("Oracle", DatabaseProviderType.Oracle.ToString()),
             new SelectListItem("Microsoft Access (.mdb, .accdb)", DatabaseProviderType.MicrosoftAccess.ToString()),
-            new SelectListItem("Oracle (coming soon)", DatabaseProviderType.Oracle.ToString()) { Disabled = true },
             new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true }
         };
 

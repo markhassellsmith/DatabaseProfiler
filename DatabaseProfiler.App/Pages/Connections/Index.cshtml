@@ -11,45 +11,74 @@
         <form method="post" enctype="multipart/form-data" class="card card-body shadow-sm" id="connectionForm">
             <div asp-validation-summary="ModelOnly" class="text-danger mb-3"></div>
             <div class="mb-3">
-                <label asp-for="Input.ProviderType" class="form-label">Database type</label>
-                <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
-                <div class="form-text">SQL Server, PostgreSQL, MySQL, IBM Db2, and Microsoft Access (.mdb/.accdb) are available now. Oracle and SQLite are planned for upcoming phases.</div>
+                <label asp-for="SelectedSavedConnectionId" class="form-label">Choose either manual entry or a saved connection</label>
+                <select asp-for="SelectedSavedConnectionId" class="form-select" asp-items="Model.SavedConnections" id="savedConnectionId"></select>
+                <small id="savedModeHint" class="form-text text-muted d-block d-none" style="font-size: 0.65rem;">Choose a saved connection to connect without retyping credentials.</small>
+                <small id="manualModeHint" class="form-text text-muted d-block" style="font-size: 0.65rem;">Manual mode: enter connection details below, then connect (and optionally save as new).</small>
             </div>
-            <div class="mb-3" id="serverNameGroup">
-                <label asp-for="Input.ServerName" class="form-label">Server Name</label>
-                <input asp-for="Input.ServerName" class="form-control" id="serverName" />
-                <div class="form-text">For Microsoft Access, this input is replaced by a Browse-only file selector.</div>
-            </div>
-
-            <div class="mb-3 d-none" id="accessFileGroup">
-                <label class="form-label">Database File</label>
-                <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <button type="button" class="btn btn-outline-secondary" id="browseAccessFileButton">Browse...</button>
-                    <span class="text-muted" id="selectedAccessFileName" data-existing-file-name="@Model.AccessSelectedFileName">@(string.IsNullOrWhiteSpace(Model.AccessSelectedFileName) ? "No file selected." : $"Selected file: {Model.AccessSelectedFileName}")</span>
+            <div id="manualConnectionSection">
+                <div class="mb-3">
+                    <label asp-for="Input.ProviderType" class="form-label">Database type</label>
+                    <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
+                    <div class="form-text">SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, and Microsoft Access (.mdb/.accdb) are available now. SQLite is planned for an upcoming phase.</div>
                 </div>
-                <input class="d-none" type="file" id="accessFilePicker" name="AccessDatabaseFile" accept=".mdb,.accdb" />
-                <div class="form-text" id="accessPathSecurityHint">The selected file name is shown here. Full local paths are hidden by browser security.</div>
+                <div class="mb-3" id="serverNameGroup">
+                    <label asp-for="Input.ServerName" class="form-label">Server Name</label>
+                    <input asp-for="Input.ServerName" class="form-control" id="serverName" />
+                    <div class="form-text">For Microsoft Access, this input is replaced by a Browse-only file selector.</div>
+                </div>
+
+                <div class="mb-3 d-none" id="accessFileGroup">
+                    <label class="form-label">Database File</label>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <button type="button" class="btn btn-outline-secondary" id="browseAccessFileButton">Browse...</button>
+                        <span class="text-muted" id="selectedAccessFileName" data-existing-file-name="@Model.AccessSelectedFileName">@(string.IsNullOrWhiteSpace(Model.AccessSelectedFileName) ? "No file selected." : $"Selected file: {Model.AccessSelectedFileName}")</span>
+                    </div>
+                    <input class="d-none" type="file" id="accessFilePicker" name="AccessDatabaseFile" accept=".mdb,.accdb" />
+                    <div class="form-text" id="accessPathSecurityHint">The selected file name is shown here. Full local paths are hidden by browser security.</div>
+                </div>
+                <div class="mb-3">
+                    <label asp-for="Input.AuthenticationMethod" class="form-label">Authentication Method</label>
+                    <select asp-for="Input.AuthenticationMethod" class="form-select" asp-items="Model.AuthenticationMethods" id="authenticationMethod"></select>
+                </div>
+                <div class="form-text mb-3" id="connectionModeNote">
+                    Windows trusted authentication pass-through is selected. No separate database credentials are required if the current Windows account already has database access.
+                </div>
+                <div class="mb-3" id="credentialFields">
+                    <label asp-for="Input.UserName" class="form-label"></label>
+                    <input asp-for="Input.UserName" class="form-control" id="userName" />
+                    <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
+                </div>
+                <div class="mb-3" id="passwordField">
+                    <label asp-for="Input.Password" class="form-label"></label>
+                    <input asp-for="Input.Password" class="form-control" type="password" id="password" />
+                    <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
+                </div>
             </div>
-            <div class="mb-3">
-                <label asp-for="Input.AuthenticationMethod" class="form-label">Authentication Method</label>
-                <select asp-for="Input.AuthenticationMethod" class="form-select" asp-items="Model.AuthenticationMethods" id="authenticationMethod"></select>
-            </div>
-            <div class="form-text mb-3" id="connectionModeNote">
-                Windows trusted authentication pass-through is selected. No separate database credentials are required if the current Windows account already has database access.
-            </div>
-            <div class="mb-3" id="credentialFields">
-                <label asp-for="Input.UserName" class="form-label"></label>
-                <input asp-for="Input.UserName" class="form-control" id="userName" />
-                <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
-            </div>
-            <div class="mb-3" id="passwordField">
-                <label asp-for="Input.Password" class="form-label"></label>
-                <input asp-for="Input.Password" class="form-control" type="password" id="password" />
-                <div class="form-text">Required only for <em>user name/password authentication</em>.</div>
-            </div>
-            <div class="d-flex gap-2 align-items-center">
+            <div class="mb-2">
                 <button type="submit" class="btn btn-primary" id="connectButton" disabled>Connect</button>
             </div>
+            <hr class="my-3" id="savedConnectionDivider" />
+            <div id="newSavedConnectionSection">
+                <div class="form-check mb-3">
+                    <input asp-for="SaveAsNewConnection" class="form-check-input" id="saveAsNewConnection" />
+                    <label asp-for="SaveAsNewConnection" class="form-check-label">Save this as a new connection profile after a successful connect</label>
+                </div>
+                <div class="mb-3" id="savedConnectionNamePreviewSection">
+                    <label asp-for="NewSavedConnectionName" class="form-label">Your saved connection is/will be named:</label>
+                    <input asp-for="NewSavedConnectionName" class="form-control" id="newSavedConnectionName" readonly />
+                    <small class="form-text text-muted d-block" style="font-size: 0.65rem;">
+                        Format is enforced: ConnectorType-Server-DBUserName.
+                    </small>
+                </div>
+            </div>
+            <div class="d-flex gap-2 align-items-center flex-wrap" id="existingSavedConnectionActionsSection">
+                <button type="submit" class="btn btn-outline-danger" asp-page-handler="DeleteSavedConnection" id="deleteSavedConnectionButton">Delete selected</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.SavedConnectionStatusMessage))
+            {
+                <div class="alert alert-info mt-3 mb-0" role="alert">@Model.SavedConnectionStatusMessage</div>
+            }
         </form>
     </div>
 </div>
@@ -60,13 +89,24 @@
             const serverName = document.getElementById('serverName');
             const providerType = document.getElementById('databaseProviderType');
             const authMethod = document.getElementById('authenticationMethod');
+            const savedConnectionId = document.getElementById('savedConnectionId');
             const connectionForm = document.getElementById('connectionForm');
             const credentialFields = document.getElementById('credentialFields');
             const passwordField = document.getElementById('passwordField');
             const userName = document.getElementById('userName');
             const password = document.getElementById('password');
             const note = document.getElementById('connectionModeNote');
+            const savedModeHint = document.getElementById('savedModeHint');
+            const manualModeHint = document.getElementById('manualModeHint');
             const connectButton = document.getElementById('connectButton');
+            const deleteSavedConnectionButton = document.getElementById('deleteSavedConnectionButton');
+            const newSavedConnectionName = document.getElementById('newSavedConnectionName');
+            const saveAsNewConnection = document.getElementById('saveAsNewConnection');
+            const manualConnectionSection = document.getElementById('manualConnectionSection');
+            const savedConnectionDivider = document.getElementById('savedConnectionDivider');
+            const newSavedConnectionSection = document.getElementById('newSavedConnectionSection');
+            const savedConnectionNamePreviewSection = document.getElementById('savedConnectionNamePreviewSection');
+            const existingSavedConnectionActionsSection = document.getElementById('existingSavedConnectionActionsSection');
             const serverNameGroup = document.getElementById('serverNameGroup');
             const accessFileGroup = document.getElementById('accessFileGroup');
             const selectedAccessFileName = document.getElementById('selectedAccessFileName');
@@ -75,6 +115,7 @@
             const windowsTrustedValue = 'WindowsTrustedPassThrough';
             const userNamePasswordValue = 'SqlServer';
             const postgreSqlValue = 'PostgreSql';
+            const oracleValue = 'Oracle';
             const mySqlValue = 'MySql';
             const ibmDb2Value = 'IBMDb2';
             const microsoftAccessValue = 'MicrosoftAccess';
@@ -82,6 +123,84 @@
                 ? (selectedAccessFileName.dataset.existingFileName || '')
                 : '';
             const connectionFields = connectionForm.querySelectorAll('input, select');
+
+            const sanitizeNamePart = (value, fallback) => {
+                if (!value || value.trim().length === 0) {
+                    return fallback;
+                }
+
+                const sanitized = value.trim().replace(/[\\/:*?"<>|\s]+/g, '-');
+                return sanitized.length > 0 ? sanitized : fallback;
+            };
+
+            const getProviderNamePart = (selectedProvider, selectedProviderLabel) => {
+                if (selectedProvider === 'SqlServer') {
+                    return 'SQLServer';
+                }
+
+                if (selectedProvider === 'MicrosoftAccess') {
+                    return 'MicrosoftAccess';
+                }
+
+                return sanitizeNamePart(selectedProviderLabel, 'Provider');
+            };
+
+            const buildSuggestedSavedConnectionName = () => {
+                const selectedProvider = providerType ? providerType.value : '';
+                const selectedProviderLabel = providerType && providerType.selectedOptions && providerType.selectedOptions.length > 0
+                    ? providerType.selectedOptions[0].text
+                    : selectedProvider;
+                const selectedAuthMethod = authMethod ? authMethod.value : '';
+                const selectedServerName = serverName ? serverName.value : '';
+
+                let serverPart = selectedServerName;
+
+                if (selectedProvider === microsoftAccessValue) {
+                    let fileName = '';
+                    if (accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0) {
+                        fileName = accessFilePicker.files[0].name;
+                    } else if (persistedAccessFileName) {
+                        fileName = persistedAccessFileName;
+                    }
+
+                    serverPart = fileName;
+                }
+
+                const userPart = selectedAuthMethod === windowsTrustedValue
+                    ? 'WindowsTrusted'
+                    : sanitizeNamePart(userName ? userName.value : '', 'DbUser');
+
+                return `${getProviderNamePart(selectedProvider, selectedProviderLabel)}-${sanitizeNamePart(serverPart, 'Server')}-${userPart}`;
+            };
+
+            const isSuggestedNameAlreadySaved = (suggestedName) => {
+                if (!savedConnectionId || !suggestedName) {
+                    return false;
+                }
+
+                const normalizedSuggestedName = suggestedName.trim().toLowerCase();
+                if (normalizedSuggestedName.length === 0) {
+                    return false;
+                }
+
+                return Array.from(savedConnectionId.options).some((option) => {
+                    const optionValue = option.value ? option.value.trim() : '';
+                    if (optionValue.length === 0) {
+                        return false;
+                    }
+
+                    const optionName = option.text ? option.text.trim().toLowerCase() : '';
+                    return optionName === normalizedSuggestedName;
+                });
+            };
+
+            const applySuggestedSavedConnectionName = () => {
+                if (!newSavedConnectionName) {
+                    return;
+                }
+
+                newSavedConnectionName.value = buildSuggestedSavedConnectionName();
+            };
 
             const updateConnectionState = () => {
                 if (!serverName || !connectButton) {
@@ -91,24 +210,85 @@
                 const selectedProvider = providerType ? providerType.value : '';
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const useWindowsTrusted = authMethod && authMethod.value === windowsTrustedValue;
+                const hasSavedConnection = savedConnectionId && savedConnectionId.value.trim().length > 0;
                 const hasServerName = serverName.value.trim().length > 0;
                 const hasSelectedAccessFile = accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0;
                 const hasUserName = userName ? userName.value.trim().length > 0 : false;
                 const hasPassword = password ? password.value.trim().length > 0 : false;
-                const isReady = useWindowsTrusted
+                const hasManualConnectionValues = useWindowsTrusted
                     ? (isAccessProvider ? (hasSelectedAccessFile || hasServerName) : hasServerName)
                     : hasServerName && hasUserName && hasPassword;
 
-                connectButton.disabled = !isReady;
+                connectButton.disabled = !(hasSavedConnection || hasManualConnectionValues);
+
+                if (manualConnectionSection) {
+                    manualConnectionSection.classList.toggle('d-none', hasSavedConnection);
+                }
+
+                if (savedModeHint) {
+                    savedModeHint.classList.toggle('d-none', !hasSavedConnection);
+                }
+
+                if (manualModeHint) {
+                    manualModeHint.classList.toggle('d-none', hasSavedConnection);
+                }
+
+                if (newSavedConnectionSection) {
+                    newSavedConnectionSection.classList.toggle('d-none', hasSavedConnection);
+                }
+
+                if (existingSavedConnectionActionsSection) {
+                    existingSavedConnectionActionsSection.classList.toggle('d-none', !hasSavedConnection);
+                }
+
+                if (deleteSavedConnectionButton) {
+                    deleteSavedConnectionButton.classList.toggle('d-none', !hasSavedConnection);
+                }
+
+                if (savedConnectionDivider) {
+                    savedConnectionDivider.classList.remove('d-none');
+                }
+
+                if (saveAsNewConnection && newSavedConnectionName) {
+                    if (hasSavedConnection) {
+                        saveAsNewConnection.checked = false;
+                        saveAsNewConnection.disabled = true;
+                        saveAsNewConnection.title = "Saving as new applies to manual entry mode.";
+                    } else {
+                        const suggestedName = newSavedConnectionName.value;
+                        const alreadySaved = isSuggestedNameAlreadySaved(suggestedName);
+                        saveAsNewConnection.disabled = alreadySaved;
+
+                        if (alreadySaved) {
+                            saveAsNewConnection.checked = false;
+                            saveAsNewConnection.title = "This connection name already exists in saved connections.";
+                        } else {
+                            saveAsNewConnection.title = "";
+                        }
+                    }
+                }
+
+                if (savedConnectionNamePreviewSection) {
+                    const shouldShowPreview = !hasSavedConnection && !!(saveAsNewConnection && saveAsNewConnection.checked);
+                    savedConnectionNamePreviewSection.classList.toggle('d-none', !shouldShowPreview);
+                }
+
+                const hasSavedSelection = hasSavedConnection;
+                if (deleteSavedConnectionButton) {
+                    deleteSavedConnectionButton.disabled = !hasSavedSelection;
+                }
             };
 
             const scheduleConnectionStateUpdate = () => {
-                window.requestAnimationFrame(updateConnectionState);
+                window.requestAnimationFrame(() => {
+                    applySuggestedSavedConnectionName();
+                    updateConnectionState();
+                });
             };
 
             function applyProviderAuthenticationRules() {
                 const selectedProvider = providerType ? providerType.value : '';
-                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const isWindowsOnlyProvider = selectedProvider === microsoftAccessValue;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
                 const passwordOption = Array.from(authMethod.options).find((option) => option.value === userNamePasswordValue);
@@ -132,7 +312,7 @@
 
             function toggleCredentialFields() {
                 const selectedProvider = providerType ? providerType.value : '';
-                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
+                const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
@@ -163,7 +343,9 @@
                     if (isPasswordOnlyProvider) {
                         const providerLabel = selectedProvider === mySqlValue
                             ? 'MySQL'
-                            : (selectedProvider === ibmDb2Value ? 'IBM Db2' : 'PostgreSQL');
+                            : (selectedProvider === ibmDb2Value
+                                ? 'IBM Db2'
+                                : (selectedProvider === oracleValue ? 'Oracle' : 'PostgreSQL'));
                         note.innerHTML = `${providerLabel} currently supports <em>user name/password authentication</em> only.`;
                     } else if (isAccessProvider) {
                         note.innerHTML = 'Microsoft Access uses a file-based connection and currently does not use this user name/password authentication mode.';
@@ -196,6 +378,7 @@
                             ? `Selected file: ${accessFilePicker.files[0].name}`
                             : (persistedAccessFileName ? `Selected file: ${persistedAccessFileName}` : 'No file selected.');
                     }
+                    applySuggestedSavedConnectionName();
                     updateConnectionState();
                 });
             }
@@ -203,16 +386,41 @@
             connectionForm.addEventListener('focusout', updateConnectionState);
             connectionForm.addEventListener('input', scheduleConnectionStateUpdate);
             connectionForm.addEventListener('change', updateConnectionState);
-            authMethod.addEventListener('change', toggleCredentialFields);
+            authMethod.addEventListener('change', () => {
+                applySuggestedSavedConnectionName();
+                toggleCredentialFields();
+            });
             authMethod.addEventListener('change', scheduleConnectionStateUpdate);
-            authMethod.addEventListener('input', scheduleConnectionStateUpdate);
-            providerType.addEventListener('change', applyProviderAuthenticationRules);
-            providerType.addEventListener('change', toggleCredentialFields);
+            authMethod.addEventListener('input', () => {
+                applySuggestedSavedConnectionName();
+                scheduleConnectionStateUpdate();
+            });
+            providerType.addEventListener('change', () => {
+                applyProviderAuthenticationRules();
+                applySuggestedSavedConnectionName();
+                toggleCredentialFields();
+            });
             providerType.addEventListener('change', scheduleConnectionStateUpdate);
+            if (serverName) {
+                serverName.addEventListener('input', applySuggestedSavedConnectionName);
+                serverName.addEventListener('change', applySuggestedSavedConnectionName);
+            }
+            if (userName) {
+                userName.addEventListener('input', applySuggestedSavedConnectionName);
+                userName.addEventListener('change', applySuggestedSavedConnectionName);
+            }
+            if (savedConnectionId) {
+                savedConnectionId.addEventListener('change', scheduleConnectionStateUpdate);
+                savedConnectionId.addEventListener('input', scheduleConnectionStateUpdate);
+            }
             applyProviderAuthenticationRules();
+            applySuggestedSavedConnectionName();
             updateConnectionState();
             window.addEventListener('pageshow', updateConnectionState);
-            window.setTimeout(updateConnectionState, 0);
+            window.setTimeout(() => {
+                applySuggestedSavedConnectionName();
+                updateConnectionState();
+            }, 0);
             toggleCredentialFields();
         })();
     </script>
