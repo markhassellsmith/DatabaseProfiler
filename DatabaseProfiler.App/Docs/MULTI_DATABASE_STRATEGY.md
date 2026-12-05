@@ -768,3 +768,21 @@ Multi-database support is practical and can significantly broaden the usefulness
 The key is to treat database connectivity, metadata discovery, type mapping, profiling SQL, and DDL generation
 as provider-specific capabilities while retaining the existing UI, common models, reports, and orchestration. 
 A staged SQL Server-to-PostgreSQL-to-Oracle path provides the best balance between proving the architecture and limiting operational risk.
+
+## Appendix : Future Work Possibilities
+Group 1 — Complete the mainstream database landscape
+- SQLite
+- MongoDB
+- MariaDB
+Group 2 — Enterprise cloud data platforms
+- Snowflake
+- Amazon Redshift
+- Google BigQuery
+- Amazon DynamoDB
+Group 3 — Specialized database technologies
+- Redis
+- Elasticsearch
+- DuckDB
+- Cassandra
+One architectural consideration
+MongoDB, Redis, Elasticsearch, and DynamoDB aren't conventional relational databases.

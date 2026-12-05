@@ -149,7 +149,9 @@ public sealed class SchemaDiscoveryService
             ObjectName = objectName,
             ObjectSchemaName = objectSchemaName,
             ScriptLines = scriptLines,
-            ScriptStatusMessage = scriptLines.Count == 0 ? "No definition or script text was returned for this object." : null,
+            ScriptStatusMessage = scriptLines.Count == 0
+                ? BuildUnavailableScriptMessage(connection.ProviderType)
+                : null,
             ServerName = connection.ServerName
         };
     }
@@ -315,6 +317,13 @@ public sealed class SchemaDiscoveryService
         }
 
         return tables.FirstOrDefault();
+    }
+
+    private static string BuildUnavailableScriptMessage(DatabaseProviderType providerType)
+    {
+        return providerType == DatabaseProviderType.Oracle
+            ? "No script or definition text is available for this object. It may be Oracle-managed or protected from the connected account."
+            : "No script or definition text is available for this object. The connected account may not have visibility to its definition.";
     }
 
     private static string GetObjectKindLabel(string objectKind)

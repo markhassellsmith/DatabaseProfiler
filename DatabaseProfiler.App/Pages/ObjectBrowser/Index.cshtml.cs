@@ -24,6 +24,8 @@ public class IndexModel : PageModel
 
     public bool IsAccessProvider { get; private set; }
 
+    public bool IsOracleProvider { get; private set; }
+
     public string? StatusMessage { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
@@ -42,6 +44,7 @@ public class IndexModel : PageModel
     {
         var connection = HttpContext.Session.GetConnection();
         IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
+        IsOracleProvider = connection?.ProviderType == DatabaseProviderType.Oracle;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new SchemaBrowserViewModel();

@@ -92,7 +92,16 @@
                                             <span class="text-muted" title="Db2 catalog row estimate is unavailable">Unknown</span>
                                         }
                                     </td>
-                                    <td class="text-end">@table.ColumnCount</td>
+                                    <td class="text-end">
+                                        @if (Model.IsOracleProvider && table.ColumnCount == 0)
+                                        {
+                                            <span class="text-muted" title="Oracle returned no visible column metadata. The object may be Oracle-managed or protected.">Unavailable</span>
+                                        }
+                                        else
+                                        {
+                                            @table.ColumnCount
+                                        }
+                                    </td>
                                     <td>@(table.HasPrimaryKey ? "Yes" : "No")</td>
                                 </tr>
                             }

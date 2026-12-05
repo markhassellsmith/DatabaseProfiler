@@ -15,7 +15,7 @@
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
 {
-    <div class="alert alert-info" role="alert">
+    <div class="alert @(Model.IsOracleProvider && Model.ViewModel.Columns.Count == 0 ? "alert-warning" : "alert-info")" role="alert">
         @Model.StatusMessage
     </div>
 }

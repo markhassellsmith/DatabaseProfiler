@@ -39,6 +39,8 @@ public class IndexModel : PageModel
 
     public SelectList TableNames { get; private set; } = default!;
 
+    public bool IsOracleProvider { get; private set; }
+
     public string? StatusMessage { get; private set; }
 
     private static readonly StringComparer SortComparer = StringComparer.OrdinalIgnoreCase;
@@ -60,6 +62,7 @@ public class IndexModel : PageModel
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
     {
         var connection = HttpContext.Session.GetConnection();
+        IsOracleProvider = connection?.ProviderType == DatabaseProviderType.Oracle;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new SchemaBrowserViewModel();
@@ -115,7 +118,11 @@ public class IndexModel : PageModel
 
             ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
             HttpContext.Session.SetColumnBrowserSort(SortColumn, SortDescending.GetValueOrDefault());
-            StatusMessage = null;
+            StatusMessage = ViewModel.Columns.Count == 0
+                ? (IsOracleProvider
+                    ? "No column metadata was returned for this object. It may be Oracle-managed or protected by database security."
+                    : "No column metadata was returned for this object. The connected account may not have visibility to its definition.")
+                : null;
         }
         catch (DatabaseMetadataProviderException ex)
         {

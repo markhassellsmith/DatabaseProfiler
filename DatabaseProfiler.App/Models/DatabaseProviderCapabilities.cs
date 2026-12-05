@@ -29,7 +29,11 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Relationships
                 or DatabaseFeature.Erd,
-            DatabaseProviderType.Oracle => false,
+            DatabaseProviderType.Oracle => feature is DatabaseFeature.DatabaseListing
+                or DatabaseFeature.TableAndColumnDiscovery
+                or DatabaseFeature.ObjectBrowser
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Relationships,
             DatabaseProviderType.MySql => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser

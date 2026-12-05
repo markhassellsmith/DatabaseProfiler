@@ -7,6 +7,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
 {
     private readonly SqlServerMetadataProvider _sqlServerProvider;
     private readonly PostgreSqlMetadataProvider _postgreSqlProvider;
+    private readonly OracleMetadataProvider _oracleProvider;
     private readonly MySqlMetadataProvider _mySqlProvider;
     private readonly Db2MetadataProvider _db2Provider;
     private readonly MicrosoftAccessMetadataProvider _microsoftAccessProvider;
@@ -15,6 +16,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
     public DatabaseMetadataProviderResolver(
         SqlServerMetadataProvider sqlServerProvider,
         PostgreSqlMetadataProvider postgreSqlProvider,
+        OracleMetadataProvider oracleProvider,
         MySqlMetadataProvider mySqlProvider,
         Db2MetadataProvider db2Provider,
         MicrosoftAccessMetadataProvider microsoftAccessProvider,
@@ -22,6 +24,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
     {
         _sqlServerProvider = sqlServerProvider;
         _postgreSqlProvider = postgreSqlProvider;
+        _oracleProvider = oracleProvider;
         _mySqlProvider = mySqlProvider;
         _db2Provider = db2Provider;
         _microsoftAccessProvider = microsoftAccessProvider;
@@ -40,6 +43,11 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         if (connection.ProviderType == DatabaseProviderType.PostgreSql)
         {
             return _postgreSqlProvider;
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.Oracle)
+        {
+            return _oracleProvider;
         }
 
         if (connection.ProviderType == DatabaseProviderType.MySql)

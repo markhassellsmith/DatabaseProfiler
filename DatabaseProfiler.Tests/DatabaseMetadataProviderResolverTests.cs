@@ -12,7 +12,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsSqlServerProvider_ForSqlServerProviderType()
     {
         var sqlServerProvider = new SqlServerMetadataProvider();
-        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
+        var resolver = CreateResolver(sqlServerProvider, new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.SqlServer
@@ -27,7 +27,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsPostgreSqlProvider_ForPostgreSqlProviderType()
     {
         var postgreSqlProvider = new PostgreSqlMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider, new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), postgreSqlProvider, new OracleMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.PostgreSql
@@ -39,10 +39,25 @@ public sealed class DatabaseMetadataProviderResolverTests
     }
 
     [TestMethod]
+    public void Resolve_ReturnsOracleProvider_ForOracleProviderType()
+    {
+        var oracleProvider = new OracleMetadataProvider();
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), oracleProvider, new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.Oracle
+        };
+
+        var provider = resolver.Resolve(connection);
+
+        Assert.AreSame(oracleProvider, provider);
+    }
+
+    [TestMethod]
     public void Resolve_ReturnsMySqlProvider_ForMySqlProviderType()
     {
         var mySqlProvider = new MySqlMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), mySqlProvider, new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), mySqlProvider, new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.MySql
@@ -57,7 +72,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsDb2Provider_ForDb2ProviderType()
     {
         var db2Provider = new Db2MetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), db2Provider, new MicrosoftAccessMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), new MySqlMetadataProvider(), db2Provider, new MicrosoftAccessMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.IBMDb2
@@ -72,7 +87,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     public void Resolve_ReturnsMicrosoftAccessProvider_ForMicrosoftAccessProviderType()
     {
         var microsoftAccessProvider = new MicrosoftAccessMetadataProvider();
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), microsoftAccessProvider);
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), microsoftAccessProvider);
         var connection = new ConnectionSessionModel
         {
             ProviderType = DatabaseProviderType.MicrosoftAccess
@@ -86,7 +101,7 @@ public sealed class DatabaseMetadataProviderResolverTests
     [TestMethod]
     public void Resolve_ThrowsForUnsupportedProviderType()
     {
-        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
+        var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
         var connection = new ConnectionSessionModel
         {
             ProviderType = (DatabaseProviderType)999
@@ -105,16 +120,16 @@ public sealed class DatabaseMetadataProviderResolverTests
     private static DatabaseMetadataProviderResolver CreateResolver(
         SqlServerMetadataProvider sqlServerProvider,
         PostgreSqlMetadataProvider postgreSqlProvider,
+        OracleMetadataProvider oracleProvider,
         MySqlMetadataProvider mySqlProvider,
         Db2MetadataProvider db2Provider,
         MicrosoftAccessMetadataProvider microsoftAccessProvider)
     {
         var placeholders = new[]
         {
-            new NotYetImplementedMetadataProvider(DatabaseProviderType.Oracle),
             new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite)
         };
 
-        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, mySqlProvider, db2Provider, microsoftAccessProvider, placeholders);
+        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, oracleProvider, mySqlProvider, db2Provider, microsoftAccessProvider, placeholders);
     }
 }
