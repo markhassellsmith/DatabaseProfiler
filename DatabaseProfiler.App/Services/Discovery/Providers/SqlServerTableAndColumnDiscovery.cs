@@ -149,8 +149,13 @@ internal static class SqlServerTableAndColumnDiscovery
             SELECT
                 s.name AS SchemaName,
                 t.name AS TableName,
-                ISNULL(ps.[RowCount], 0) AS [RowCount],
-                ISNULL(colStats.[ColumnCount], 0) AS [ColumnCount],
+                ISNULL((SELECT SUM(CAST(ps.row_count AS bigint))
+                        FROM sys.dm_db_partition_stats ps
+                        WHERE ps.object_id = t.object_id
+                          AND ps.index_id IN (0, 1)), 0) AS [RowCount],
+                ISNULL((SELECT COUNT(*)
+                        FROM sys.columns c
+                        WHERE c.object_id = t.object_id), 0) AS [ColumnCount],
                 CASE WHEN EXISTS (
                     SELECT 1
                     FROM sys.key_constraints kc
@@ -159,17 +164,6 @@ internal static class SqlServerTableAndColumnDiscovery
                 ) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasPrimaryKey
             FROM sys.tables t
             INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
-            OUTER APPLY (
-                SELECT SUM(CAST(ps.row_count AS bigint)) AS [RowCount]
-                FROM sys.dm_db_partition_stats ps
-                WHERE ps.object_id = t.object_id
-                  AND ps.index_id IN (0, 1)
-            ) ps
-            OUTER APPLY (
-                SELECT COUNT(*) AS ColumnCount
-                FROM sys.columns c
-                WHERE c.object_id = t.object_id
-            ) colStats
             ORDER BY s.name, t.name;
             """;
 

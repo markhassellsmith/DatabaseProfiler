@@ -218,10 +218,10 @@ internal static class MySqlTableAndColumnDiscovery
         return value switch
         {
             int intValue => intValue,
-            long longValue => checked((int)longValue),
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? 0 : (int)longValue,
             short shortValue => shortValue,
             byte byteValue => byteValue,
-            decimal decimalValue => checked((int)decimalValue),
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? 0 : (int)decimalValue,
             _ => Convert.ToInt32(value)
         };
     }

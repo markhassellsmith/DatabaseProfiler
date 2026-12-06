@@ -103,8 +103,8 @@ internal static class OracleRelationshipDiscovery
                 UpdateAction = "NO ACTION",
                 IsEnabled = string.Equals(reader.GetString(reader.GetOrdinal("status")), "ENABLED", StringComparison.OrdinalIgnoreCase),
                 IsTrusted = string.Equals(reader.GetString(reader.GetOrdinal("validated")), "VALIDATED", StringComparison.OrdinalIgnoreCase),
-                IsIndexed = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("is_indexed"))) == 1,
-                Cardinality = Convert.ToInt32(reader.GetValue(reader.GetOrdinal("is_unique_child_column"))) == 1 ? "One-to-One" : "Many-to-One"
+                IsIndexed = ReadBoolean(reader, "is_indexed"),
+                Cardinality = ReadBoolean(reader, "is_unique_child_column") ? "One-to-One" : "Many-to-One"
             });
         }
 
@@ -124,5 +124,26 @@ internal static class OracleRelationshipDiscovery
         }
 
         return "NO ACTION";
+    }
+
+    private static bool ReadBoolean(OracleDataReader reader, string columnName)
+    {
+        var ordinal = reader.GetOrdinal(columnName);
+        if (reader.IsDBNull(ordinal))
+        {
+            return false;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            bool boolValue => boolValue,
+            int intValue => intValue != 0,
+            long longValue => longValue != 0,
+            short shortValue => shortValue != 0,
+            byte byteValue => byteValue != 0,
+            decimal decimalValue => decimalValue != 0,
+            _ => Convert.ToBoolean(value)
+        };
     }
 }

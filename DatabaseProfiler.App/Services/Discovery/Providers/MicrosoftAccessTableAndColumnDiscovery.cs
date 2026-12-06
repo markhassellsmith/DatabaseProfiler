@@ -277,9 +277,21 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
 
     private static int GetInt32(DataRow row, string columnName)
     {
-        return row.Table.Columns.Contains(columnName) && row[columnName] != DBNull.Value
-            ? Convert.ToInt32(row[columnName], CultureInfo.InvariantCulture)
-            : 0;
+        if (!row.Table.Columns.Contains(columnName) || row[columnName] == DBNull.Value)
+        {
+            return 0;
+        }
+
+        var value = row[columnName];
+        return value switch
+        {
+            int intValue => intValue,
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? 0 : (int)longValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? 0 : (int)decimalValue,
+            _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
+        };
     }
 
     private static int? GetNullableInt32(DataRow row, string columnName)
@@ -290,7 +302,7 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
         }
 
         var value = Convert.ToInt64(row[columnName], CultureInfo.InvariantCulture);
-        return value > int.MaxValue ? int.MaxValue : Convert.ToInt32(value, CultureInfo.InvariantCulture);
+        return value > int.MaxValue || value < int.MinValue ? null : (int?)Convert.ToInt32(value, CultureInfo.InvariantCulture);
     }
 
     private static bool GetBoolean(DataRow row, string columnName)
@@ -301,11 +313,15 @@ internal static class MicrosoftAccessTableAndColumnDiscovery
         }
 
         var value = row[columnName];
-        if (value is bool boolean)
+        return value switch
         {
-            return boolean;
-        }
-
-        return Convert.ToInt32(value, CultureInfo.InvariantCulture) != 0;
+            bool boolValue => boolValue,
+            int intValue => intValue != 0,
+            long longValue => longValue != 0,
+            short shortValue => shortValue != 0,
+            byte byteValue => byteValue != 0,
+            decimal decimalValue => decimalValue != 0,
+            _ => Convert.ToBoolean(value)
+        };
     }
 }

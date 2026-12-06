@@ -204,7 +204,16 @@ internal static class OracleTableAndColumnDiscovery
             return 0;
         }
 
-        return Convert.ToInt32(reader.GetValue(ordinal));
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? 0 : (int)longValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? 0 : (int)decimalValue,
+            _ => Convert.ToInt32(value)
+        };
     }
 
     private static long GetInt64(OracleDataReader reader, string columnName)
@@ -215,7 +224,16 @@ internal static class OracleTableAndColumnDiscovery
             return 0L;
         }
 
-        return Convert.ToInt64(reader.GetValue(ordinal));
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            long longValue => longValue,
+            int intValue => intValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > long.MaxValue || decimalValue < long.MinValue ? 0L : (long)decimalValue,
+            _ => Convert.ToInt64(value)
+        };
     }
 
     private static int? GetNullableInt(OracleDataReader reader, string columnName)
@@ -226,7 +244,16 @@ internal static class OracleTableAndColumnDiscovery
             return null;
         }
 
-        return Convert.ToInt32(reader.GetValue(ordinal));
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
+            _ => null
+        };
     }
 
     private static string GetString(OracleDataReader reader, string columnName)

@@ -215,7 +215,7 @@ internal static class PostgreSqlTableAndColumnDiscovery
         {
             int intValue => intValue,
             short shortValue => shortValue,
-            long longValue => checked((int)longValue),
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
             byte byteValue => byteValue,
             _ => Convert.ToInt32(value)
         };

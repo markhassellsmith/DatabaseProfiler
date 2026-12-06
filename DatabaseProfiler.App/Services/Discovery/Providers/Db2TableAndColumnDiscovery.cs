@@ -282,9 +282,21 @@ internal static class Db2TableAndColumnDiscovery
     private static int? ReadNullableInt(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal)
-            ? null
-            : Convert.ToInt32(reader.GetValue(ordinal));
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
+            _ => null
+        };
     }
 
     private static long ReadInt64(System.Data.Common.DbDataReader reader, string columnName)
@@ -295,7 +307,16 @@ internal static class Db2TableAndColumnDiscovery
             return 0L;
         }
 
-        return Convert.ToInt64(reader.GetValue(ordinal));
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            long longValue => longValue,
+            int intValue => intValue,
+            short shortValue => shortValue,
+            byte byteValue => byteValue,
+            decimal decimalValue => decimalValue > long.MaxValue || decimalValue < long.MinValue ? 0L : (long)decimalValue,
+            _ => 0L
+        };
     }
 
     private static bool ReadBoolean(System.Data.Common.DbDataReader reader, string columnName)
@@ -306,6 +327,15 @@ internal static class Db2TableAndColumnDiscovery
             return false;
         }
 
-        return Convert.ToInt32(reader.GetValue(ordinal)) != 0;
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            bool boolValue => boolValue,
+            int intValue => intValue != 0,
+            long longValue => longValue != 0,
+            short shortValue => shortValue != 0,
+            byte byteValue => byteValue != 0,
+            _ => Convert.ToBoolean(value)
+        };
     }
 }
