@@ -15,6 +15,8 @@ public class ContextBreadcrumbViewComponent : ViewComponent
             || currentPath.StartsWith("/ScriptBrowser", StringComparison.OrdinalIgnoreCase);
 
         var providerType = connection?.ProviderType ?? DatabaseProviderType.SqlServer;
+        var supportsSchemas = DatabaseProviderCapabilities.SupportsObjectSchemas(providerType);
+
         var model = new ContextBreadcrumbViewModel
         {
             ProviderName = DatabaseProviderCapabilities.GetDisplayName(providerType),
@@ -23,6 +25,8 @@ public class ContextBreadcrumbViewComponent : ViewComponent
                 : connection?.ServerName,
             ServerLabel = providerType == DatabaseProviderType.MicrosoftAccess ? "File" : "Server",
             DatabaseName = connection?.SelectedDatabaseName,
+            SupportsSchemaScopes = supportsSchemas,
+            SchemaName = supportsSchemas ? connection?.SelectedSchemaScope : null,
             ObjectKind = showObjectForPath ? connection?.SelectedObjectKind : null,
             ObjectSchemaName = showObjectForPath ? connection?.SelectedObjectSchemaName : null,
             ObjectName = showObjectForPath ? connection?.SelectedObjectName : null
@@ -64,6 +68,8 @@ public class ContextBreadcrumbViewModel
     public string? ServerName { get; set; }
     public string ServerLabel { get; set; } = "Server";
     public string? DatabaseName { get; set; }
+    public bool SupportsSchemaScopes { get; set; }
+    public string? SchemaName { get; set; }
     public string? ObjectKind { get; set; }
     public string? ObjectSchemaName { get; set; }
     public string? ObjectName { get; set; }
@@ -71,7 +77,10 @@ public class ContextBreadcrumbViewModel
     public bool HasProvider => !string.IsNullOrWhiteSpace(ProviderName);
     public bool HasServer => !string.IsNullOrWhiteSpace(ServerName);
     public bool HasDatabase => !string.IsNullOrWhiteSpace(DatabaseName);
+    public bool HasSchema => SupportsSchemaScopes && HasDatabase;
     public bool HasObject => !string.IsNullOrWhiteSpace(ObjectName);
+
+    public string SchemaDisplayName => string.IsNullOrWhiteSpace(SchemaName) ? "All Schemas" : SchemaName;
 
     public string ObjectDisplayName
     {
@@ -81,6 +90,9 @@ public class ContextBreadcrumbViewModel
                 return string.Empty;
 
             if (string.IsNullOrWhiteSpace(ObjectSchemaName))
+                return ObjectName;
+
+            if (HasSchema && string.Equals(SchemaName, ObjectSchemaName, StringComparison.OrdinalIgnoreCase))
                 return ObjectName;
 
             return $"{ObjectSchemaName}.{ObjectName}";
