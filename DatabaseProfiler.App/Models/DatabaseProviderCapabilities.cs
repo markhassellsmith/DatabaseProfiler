@@ -8,6 +8,7 @@ public enum DatabaseFeature
     ScriptBrowser,
     Profiling,
     Relationships,
+    Constraints,
     Reporting,
     ScriptExport,
     Erd
@@ -28,18 +29,25 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
                 or DatabaseFeature.Erd,
             DatabaseProviderType.Oracle => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
-                or DatabaseFeature.Relationships,
+                or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
+                or DatabaseFeature.Profiling
+                or DatabaseFeature.Reporting
+                or DatabaseFeature.ScriptExport
+                or DatabaseFeature.Erd,
             DatabaseProviderType.MySql => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
                 or DatabaseFeature.Profiling
                 or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
@@ -49,6 +57,7 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
                 or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
                 or DatabaseFeature.Profiling
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
@@ -58,11 +67,22 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ObjectBrowser
                 or DatabaseFeature.ScriptBrowser
                 or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
                 or DatabaseFeature.Profiling
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
             _ => false
+        };
+    }
+
+    public static bool SupportsObjectSchemas(DatabaseProviderType providerType)
+    {
+        return providerType switch
+        {
+            DatabaseProviderType.MicrosoftAccess => false,
+            DatabaseProviderType.Sqlite => false,
+            _ => true
         };
     }
 

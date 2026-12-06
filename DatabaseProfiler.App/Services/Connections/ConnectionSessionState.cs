@@ -23,6 +23,8 @@ public sealed class ConnectionSessionModel
 
     public string? SelectedDatabaseName { get; set; }
 
+    public string? SelectedSchemaScope { get; set; }
+
     public string? SelectedObjectKind { get; set; }
 
     public string? SelectedObjectSchemaName { get; set; }
@@ -157,11 +159,27 @@ public static class ConnectionSessionState
         ArgumentNullException.ThrowIfNull(session);
 
         var connection = session.GetConnection() ?? new ConnectionSessionModel();
+        if (!string.Equals(connection.SelectedDatabaseName, selectedDatabaseName, StringComparison.OrdinalIgnoreCase))
+        {
+            connection.SelectedSchemaScope = null;
+        }
+
         connection.SelectedDatabaseName = selectedDatabaseName;
         connection.SelectedObjectKind = null;
         connection.SelectedObjectSchemaName = null;
         connection.SelectedObjectName = null;
         connection.SelectedColumnName = null;
+        session.SetConnection(connection);
+    }
+
+    public static void SetSchemaScope(this ISession session, string? selectedSchemaScope)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var connection = session.GetConnection() ?? new ConnectionSessionModel();
+        connection.SelectedSchemaScope = string.IsNullOrWhiteSpace(selectedSchemaScope)
+            ? null
+            : selectedSchemaScope.Trim();
         session.SetConnection(connection);
     }
 
