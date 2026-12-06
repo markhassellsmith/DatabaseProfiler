@@ -6,6 +6,15 @@
 
 <h1>Object Browser</h1>
 
+@if (!string.IsNullOrWhiteSpace(Model.ProviderDisplayName))
+{
+    <div class="mb-2">
+        <span class="badge text-bg-light border">
+            @Model.ProviderDisplayName · @(Model.SupportsObjectSchemas ? "Schema-aware" : "Schema-less")
+        </span>
+    </div>
+}
+
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
 {
     <div class="alert alert-info" role="alert">
@@ -13,11 +22,32 @@
     </div>
 }
 
+@if (Model.SupportsObjectSchemas)
+{
+    <form method="get" class="row g-2 align-items-end mb-2">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <div class="col-md-4">
+            <label asp-for="SelectedSchemaScope" class="form-label">Schema / Owner filter</label>
+            <select asp-for="SelectedSchemaScope" asp-items="Model.SchemaScopes" class="form-select" onchange="this.form.submit()"></select>
+        </div>
+    </form>
+}
+
+<div class="row mb-3">
+    <div class="col-md-4">
+        <label for="objectNameSearch" id="objectNameSearchLabel" class="form-label">Search by Object Name</label>
+        <div class="input-group input-group-sm">
+            <input type="text" id="objectNameSearch" class="form-control" placeholder="Search by object name..." />
+            <button type="button" class="btn btn-outline-secondary d-none" id="clearObjectNameSearch">Clear Search</button>
+        </div>
+    </div>
+</div>
+
 <div class="accordion schema-browser-accordion mb-4" id="schema-browser-accordion">
     <div class="accordion-item schema-browser-panel" id="schema-tables-panel">
         <h2 class="accordion-header" id="schema-tables-heading">
             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-tables-collapse" aria-expanded="false" aria-controls="schema-tables-collapse">
-                Tables (@Model.ViewModel.TableCount)
+                Tables (<span id="tablesCount">@Model.ViewModel.TableCount</span>)
             </button>
         </h2>
         <div id="schema-tables-collapse" class="accordion-collapse collapse" aria-labelledby="schema-tables-heading" data-bs-parent="#schema-browser-accordion">
@@ -26,7 +56,10 @@
                     <table class="table table-sm table-hover mb-0 align-middle">
                         <thead>
                             <tr>
-                                <th>Schema</th>
+                                @if (Model.SupportsObjectSchemas)
+                                {
+                                    <th>Schema / Owner</th>
+                                }
                                 <th>Table</th>
                                 @if (Model.IsAccessProvider)
                                 {
@@ -42,10 +75,14 @@
                             @foreach (var table in Model.ViewModel.Tables)
                             {
                                 <tr>
-                                    <td>@table.SchemaName</td>
+                                    @if (Model.SupportsObjectSchemas)
+                                    {
+                                        <td>@table.SchemaName</td>
+                                    }
                                     <td>
                                         <a asp-page="/ColumnBrowser/Index"
                                            asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                            asp-route-SelectedTableSchemaName="@table.SchemaName"
                                            asp-route-SelectedTableName="@table.Name"
                                            class="schema-browser-table-link">
@@ -72,6 +109,7 @@
                                     <td>
                                         <a asp-page="/Profiling/Index"
                                            asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                            asp-route-SelectedTableSchemaName="@table.SchemaName"
                                            asp-route-SelectedTableName="@table.Name"
                                            class="schema-browser-profile-link">
@@ -115,26 +153,46 @@
     <div class="accordion-item schema-browser-panel" id="schema-views-panel">
         <h2 class="accordion-header" id="schema-views-heading">
             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-views-collapse" aria-expanded="false" aria-controls="schema-views-collapse">
-                @(Model.IsAccessProvider ? "Queries" : "Views") (@Model.ViewModel.ViewCount)
+                @(Model.IsAccessProvider ? "Queries" : "Views") (<span id="viewsCount">@Model.ViewModel.ViewCount</span>)
             </button>
         </h2>
         <div id="schema-views-collapse" class="accordion-collapse collapse" aria-labelledby="schema-views-heading" data-bs-parent="#schema-browser-accordion">
-            <div class="accordion-body">
-                <ul class="schema-browser-object-list mb-0">
-                    @foreach (var view in Model.ViewModel.Views)
-                    {
-                        <li class="schema-browser-object-name">
-                            <a asp-page="/ScriptBrowser/Index"
-                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
-                               asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Query" : "View")"
-                               asp-route-SelectedObjectSchemaName="@view.SchemaName"
-                               asp-route-SelectedObjectName="@view.Name"
-                               class="schema-browser-object-link">
-                                @view.DisplayName
-                            </a>
-                        </li>
-                    }
-                </ul>
+            <div class="accordion-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                @if (Model.SupportsObjectSchemas)
+                                {
+                                    <th>Schema / Owner</th>
+                                }
+                                <th>@(Model.IsAccessProvider ? "Query" : "View")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var view in Model.ViewModel.Views)
+                            {
+                                <tr>
+                                    @if (Model.SupportsObjectSchemas)
+                                    {
+                                        <td>@view.SchemaName</td>
+                                    }
+                                    <td>
+                                        <a asp-page="/ScriptBrowser/Index"
+                                           asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                           asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Query" : "View")"
+                                           asp-route-SelectedObjectSchemaName="@view.SchemaName"
+                                           asp-route-SelectedObjectName="@view.Name"
+                                           class="schema-browser-object-link">
+                                            @view.Name
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -142,26 +200,46 @@
     <div class="accordion-item schema-browser-panel" id="schema-functions-panel">
         <h2 class="accordion-header" id="schema-functions-heading">
             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-functions-collapse" aria-expanded="false" aria-controls="schema-functions-collapse">
-                @(Model.IsAccessProvider ? "Macros" : "Functions") (@Model.ViewModel.FunctionCount)
+                @(Model.IsAccessProvider ? "Macros" : "Functions / UDFs") (<span id="functionsCount">@Model.ViewModel.FunctionCount</span>)
             </button>
         </h2>
         <div id="schema-functions-collapse" class="accordion-collapse collapse" aria-labelledby="schema-functions-heading" data-bs-parent="#schema-browser-accordion">
-            <div class="accordion-body">
-                <ul class="schema-browser-object-list mb-0">
-                    @foreach (var function in Model.ViewModel.Functions)
-                    {
-                        <li class="schema-browser-object-name">
-                            <a asp-page="/ScriptBrowser/Index"
-                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
-                               asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Macro" : "Function")"
-                               asp-route-SelectedObjectSchemaName="@function.SchemaName"
-                               asp-route-SelectedObjectName="@function.Name"
-                               class="schema-browser-object-link">
-                                @function.DisplayName
-                            </a>
-                        </li>
-                    }
-                </ul>
+            <div class="accordion-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                @if (Model.SupportsObjectSchemas)
+                                {
+                                    <th>Schema / Owner</th>
+                                }
+                                <th>@(Model.IsAccessProvider ? "Macro" : "Function / UDF")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var function in Model.ViewModel.Functions)
+                            {
+                                <tr>
+                                    @if (Model.SupportsObjectSchemas)
+                                    {
+                                        <td>@function.SchemaName</td>
+                                    }
+                                    <td>
+                                        <a asp-page="/ScriptBrowser/Index"
+                                           asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                           asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Macro" : "Function")"
+                                           asp-route-SelectedObjectSchemaName="@function.SchemaName"
+                                           asp-route-SelectedObjectName="@function.Name"
+                                           class="schema-browser-object-link">
+                                            @function.Name
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -169,38 +247,59 @@
     <div class="accordion-item schema-browser-panel" id="schema-stored-procedures-panel">
         <h2 class="accordion-header" id="schema-stored-procedures-heading">
             <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-stored-procedures-collapse" aria-expanded="false" aria-controls="schema-stored-procedures-collapse">
-                @(Model.IsAccessProvider ? "Modules" : "Stored Procedures") (@Model.ViewModel.StoredProcedureCount)
+                @(Model.IsAccessProvider ? "Modules" : "Stored Procedures") (<span id="storedProceduresCount">@Model.ViewModel.StoredProcedureCount</span>)
             </button>
         </h2>
         <div id="schema-stored-procedures-collapse" class="accordion-collapse collapse" aria-labelledby="schema-stored-procedures-heading" data-bs-parent="#schema-browser-accordion">
-            <div class="accordion-body">
-                <ul class="schema-browser-object-list mb-0">
-                    @foreach (var storedProcedure in Model.ViewModel.StoredProcedures)
-                    {
-                        var isProfileTableProc = storedProcedure.DisplayName.Equals("dbo.usp_ProfileTable", StringComparison.OrdinalIgnoreCase);
-                        <li class="schema-browser-object-name">
-                            @if (storedProcedure.ScriptAvailable)
+            <div class="accordion-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover mb-0 align-middle">
+                        <thead>
+                            <tr>
+                                @if (Model.SupportsObjectSchemas)
+                                {
+                                    <th>Schema / Owner</th>
+                                }
+                                <th>@(Model.IsAccessProvider ? "Module" : "Stored Procedure")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var storedProcedure in Model.ViewModel.StoredProcedures)
                             {
-                                <a asp-page="/ScriptBrowser/Index"
-                                   asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
-                                   asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Module" : "StoredProcedure")"
-                                   asp-route-SelectedObjectSchemaName="@storedProcedure.SchemaName"
-                                   asp-route-SelectedObjectName="@storedProcedure.Name"
-                                   class="schema-browser-object-link @(isProfileTableProc ? "profiler-required-sp" : "")">
-                                    @storedProcedure.DisplayName
-                                    @if (isProfileTableProc)
+                                var isProfileTableProc = string.Equals(storedProcedure.SchemaName, "dbo", StringComparison.OrdinalIgnoreCase)
+                                    && storedProcedure.Name.Equals("usp_ProfileTable", StringComparison.OrdinalIgnoreCase);
+                                <tr>
+                                    @if (Model.SupportsObjectSchemas)
                                     {
-                                        <span class="profiler-required-sp-label">(used for high-performance table data profiling)</span>
+                                        <td>@storedProcedure.SchemaName</td>
                                     }
-                                </a>
+                                    <td>
+                                        @if (storedProcedure.ScriptAvailable)
+                                        {
+                                            <a asp-page="/ScriptBrowser/Index"
+                                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                               asp-route-SelectedObjectKind="@(Model.IsAccessProvider ? "Module" : "StoredProcedure")"
+                                               asp-route-SelectedObjectSchemaName="@storedProcedure.SchemaName"
+                                               asp-route-SelectedObjectName="@storedProcedure.Name"
+                                               class="schema-browser-object-link @(isProfileTableProc ? "profiler-required-sp" : "")">
+                                                @storedProcedure.Name
+                                                @if (isProfileTableProc)
+                                                {
+                                                    <span class="profiler-required-sp-label">(used for high-performance table data profiling)</span>
+                                                }
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted schema-browser-object-text" title="Script text is not available for this Db2 Java/JAR routine">@storedProcedure.Name</span>
+                                        }
+                                    </td>
+                                </tr>
                             }
-                            else
-                            {
-                                <span class="text-muted" title="Script text is not available for this Db2 Java/JAR routine">@storedProcedure.DisplayName</span>
-                            }
-                        </li>
-                    }
-                </ul>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </div>
     </div>
@@ -210,7 +309,7 @@
         <div class="accordion-item schema-browser-panel" id="schema-forms-panel">
             <h2 class="accordion-header" id="schema-forms-heading">
                 <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-forms-collapse" aria-expanded="false" aria-controls="schema-forms-collapse">
-                    Forms (@Model.ViewModel.AccessForms.Count)
+                    Forms (<span id="formsCount">@Model.ViewModel.AccessForms.Count</span>)
                 </button>
             </h2>
             <div id="schema-forms-collapse" class="accordion-collapse collapse" aria-labelledby="schema-forms-heading" data-bs-parent="#schema-browser-accordion">
@@ -221,6 +320,7 @@
                             <li class="schema-browser-object-name">
                                 <a asp-page="/ScriptBrowser/Index"
                                    asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                   asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                    asp-route-SelectedObjectKind="Form"
                                    asp-route-SelectedObjectSchemaName="@form.SchemaName"
                                    asp-route-SelectedObjectName="@form.Name"
@@ -237,7 +337,7 @@
         <div class="accordion-item schema-browser-panel" id="schema-reports-panel">
             <h2 class="accordion-header" id="schema-reports-heading">
                 <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-reports-collapse" aria-expanded="false" aria-controls="schema-reports-collapse">
-                    Reports (@Model.ViewModel.AccessReports.Count)
+                    Reports (<span id="reportsCount">@Model.ViewModel.AccessReports.Count</span>)
                 </button>
             </h2>
             <div id="schema-reports-collapse" class="accordion-collapse collapse" aria-labelledby="schema-reports-heading" data-bs-parent="#schema-browser-accordion">
@@ -248,6 +348,7 @@
                             <li class="schema-browser-object-name">
                                 <a asp-page="/ScriptBrowser/Index"
                                    asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                   asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                    asp-route-SelectedObjectKind="Report"
                                    asp-route-SelectedObjectSchemaName="@report.SchemaName"
                                    asp-route-SelectedObjectName="@report.Name"
@@ -266,7 +367,7 @@
         <div class="accordion-item schema-browser-panel" id="schema-user-defined-types-panel">
             <h2 class="accordion-header" id="schema-user-defined-types-heading">
                 <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-user-defined-types-collapse" aria-expanded="false" aria-controls="schema-user-defined-types-collapse">
-                    User-Defined Types (@Model.ViewModel.UserDefinedTypeCount)
+                    User-Defined Types (<span id="userDefinedTypesCount">@Model.ViewModel.UserDefinedTypeCount</span>)
                 </button>
             </h2>
             <div id="schema-user-defined-types-collapse" class="accordion-collapse collapse" aria-labelledby="schema-user-defined-types-heading" data-bs-parent="#schema-browser-accordion">
@@ -288,6 +389,7 @@
                                         <td>
                                             <a asp-page="/ScriptBrowser/Index"
                                                asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                                asp-route-SelectedObjectKind="UserDefinedType"
                                                asp-route-SelectedObjectSchemaName="@userDefinedType.SchemaName"
                                                asp-route-SelectedObjectName="@userDefinedType.Name"
@@ -306,3 +408,107 @@
         </div>
     }
 </div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const searchInput = document.getElementById('objectNameSearch');
+            const searchLabel = document.getElementById('objectNameSearchLabel');
+            const clearSearchButton = document.getElementById('clearObjectNameSearch');
+            if (!searchInput) {
+                return;
+            }
+
+            const searchTargets = [
+                {
+                    rowSelector: '#schema-tables-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-table-link',
+                    countElementId: 'tablesCount'
+                },
+                {
+                    rowSelector: '#schema-views-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'viewsCount'
+                },
+                {
+                    rowSelector: '#schema-functions-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'functionsCount'
+                },
+                {
+                    rowSelector: '#schema-stored-procedures-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link, .schema-browser-object-text',
+                    countElementId: 'storedProceduresCount'
+                },
+                {
+                    rowSelector: '#schema-forms-collapse .schema-browser-object-name',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'formsCount'
+                },
+                {
+                    rowSelector: '#schema-reports-collapse .schema-browser-object-name',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'reportsCount'
+                },
+                {
+                    rowSelector: '#schema-user-defined-types-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'userDefinedTypesCount'
+                }
+            ];
+
+            const applyObjectNameFilter = () => {
+                const filter = (searchInput.value || '').trim().toLowerCase();
+                const hasFilter = filter.length > 0;
+
+                if (clearSearchButton) {
+                    clearSearchButton.classList.toggle('d-none', !hasFilter);
+                }
+
+                let totalVisibleCount = 0;
+
+                searchTargets.forEach((target) => {
+                    const countElement = document.getElementById(target.countElementId);
+                    const rows = document.querySelectorAll(target.rowSelector);
+                    if (!rows.length) {
+                        return;
+                    }
+
+                    let visibleCount = 0;
+
+                    rows.forEach((row) => {
+                        const objectNode = row.querySelector(target.objectTextSelector);
+                        const objectName = (objectNode && objectNode.textContent ? objectNode.textContent : '').trim().toLowerCase();
+                        const isMatch = !hasFilter || objectName.includes(filter);
+                        row.classList.toggle('d-none', !isMatch);
+                        if (isMatch) {
+                            visibleCount += 1;
+                        }
+                    });
+
+                    if (countElement) {
+                        countElement.textContent = String(visibleCount);
+                    }
+                    totalVisibleCount += visibleCount;
+                });
+
+                if (searchLabel) {
+                    searchLabel.textContent = hasFilter
+                        ? `Search by Object Name - found ${totalVisibleCount} object${totalVisibleCount === 1 ? '' : 's'}`
+                        : 'Search by Object Name';
+                }
+            };
+
+            searchInput.addEventListener('input', applyObjectNameFilter);
+            if (clearSearchButton) {
+                clearSearchButton.addEventListener('click', () => {
+                    searchInput.value = '';
+                    applyObjectNameFilter();
+                    searchInput.focus();
+                });
+            }
+
+            applyObjectNameFilter();
+        })();
+    </script>
+}

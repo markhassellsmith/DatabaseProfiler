@@ -9,6 +9,7 @@
     <h1>Data Profile</h1>
     <a asp-page="/ObjectBrowser/Index"
        asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+       asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
        class="btn btn-outline-secondary btn-sm">
         Back to Object Browser
     </a>
@@ -28,6 +29,7 @@
     </div>
     <div class="col-md-3">
         <input type="hidden" asp-for="SelectedDatabaseName" />
+        <input type="hidden" asp-for="SelectedSchemaScope" />
         <input type="hidden" asp-for="SelectedTableSchemaName" />
         <input type="hidden" asp-for="SelectedTableName" />
         <input type="hidden" asp-for="SortColumn" />
@@ -98,6 +100,7 @@
                         <th>
                             <a asp-page="/Profiling/Index"
                                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                asp-route-SelectedTableSelectionValue="@Model.SelectedTableSelectionValue"
                                asp-route-SortColumn="Ordinal"
                                asp-route-SortDescending="@Model.GetNextSortDescending("Ordinal")"
@@ -108,6 +111,7 @@
                         <th>
                             <a asp-page="/Profiling/Index"
                                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                asp-route-SelectedTableSelectionValue="@Model.SelectedTableSelectionValue"
                                asp-route-SortColumn="Name"
                                asp-route-SortDescending="@Model.GetNextSortDescending("Name")"
@@ -136,6 +140,7 @@
                         var detailId = $"prof-detail-{column.Ordinal}";
                         var hasExtendedProfile = !string.IsNullOrWhiteSpace(column.MinValue) ||
                                                  !string.IsNullOrWhiteSpace(column.AverageValue) ||
+                                                 !string.IsNullOrWhiteSpace(column.StandardDeviation) ||
                                                  column.MinLength.HasValue ||
                                                  column.MinDateValue.HasValue ||
                                                  !string.IsNullOrWhiteSpace(column.ProfileNote);

@@ -29,6 +29,7 @@
             var isOnDatabasesPage = currentPath.StartsWith("/Databases", StringComparison.OrdinalIgnoreCase);
             var isOnObjectBrowserPage = currentPath.StartsWith("/ObjectBrowser", StringComparison.OrdinalIgnoreCase);
             var isOnRelationshipsPage = currentPath.StartsWith("/Relationships", StringComparison.OrdinalIgnoreCase);
+            var isOnConstraintsPage = currentPath.StartsWith("/Constraints", StringComparison.OrdinalIgnoreCase);
             var isOnColumnBrowserPage = currentPath.StartsWith("/ColumnBrowser", StringComparison.OrdinalIgnoreCase);
             var isOnProfilingPage = currentPath.StartsWith("/Profiling", StringComparison.OrdinalIgnoreCase);
             var isOnScriptBrowserPage = currentPath.StartsWith("/ScriptBrowser", StringComparison.OrdinalIgnoreCase);
@@ -53,6 +54,7 @@
             var supportsDatabases = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.DatabaseListing);
             var supportsObjectBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ObjectBrowser);
             var supportsRelationships = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Relationships);
+            var supportsConstraints = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Constraints);
             var supportsColumnBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.TableAndColumnDiscovery);
             var supportsProfiling = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Profiling);
             var supportsScriptBrowser = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ScriptBrowser);
@@ -65,6 +67,7 @@
             var showDatabases = hasServer || hasDatabase || isOnDatabasesPage;
             var showObjectBrowser = hasDatabase || isOnObjectBrowserPage;
             var showRelationships = hasDatabase || isOnRelationshipsPage;
+            var showConstraints = hasDatabase || isOnConstraintsPage;
             var showColumnBrowser = isTableSelected || isOnColumnBrowserPage;
             var showProfiling = hasDatabase || isOnProfilingPage;
             var showScriptBrowser = isScriptObjectSelected || isOnScriptBrowserPage;
@@ -121,6 +124,19 @@
                                 else
                                 {
                                     <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} relationship browsing is not available in this release yet.")">Relationships</span>
+                                }
+                            </li>
+                        }
+                        @if (showConstraints)
+                        {
+                            <li class="nav-item">
+                                @if (supportsConstraints)
+                                {
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Constraints/Index">Constraints</a>
+                                }
+                                else
+                                {
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} constraint browsing is not available in this release yet.")">Constraints</span>
                                 }
                             </li>
                         }

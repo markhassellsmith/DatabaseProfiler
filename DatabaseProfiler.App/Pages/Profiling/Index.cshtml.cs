@@ -26,6 +26,9 @@ public class IndexModel : PageModel
     public string? SelectedTableName { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public string? SelectedSchemaScope { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public string? SortColumn { get; set; }
 
     [BindProperty(SupportsGet = true)]
@@ -105,7 +108,17 @@ public class IndexModel : PageModel
             return;
         }
 
+        var isOracleProvider = connection.ProviderType == DatabaseProviderType.Oracle;
+
         SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+        {
+            SelectedSchemaScope ??= connection.SelectedSchemaScope;
+        }
+        else
+        {
+            SelectedSchemaScope = null;
+        }
 
         SortColumn = NormalizeSortColumn(SortColumn ?? connection.ProfilingSortColumn);
         SortDescending ??= connection.ProfilingSortDescending;
@@ -150,7 +163,24 @@ public class IndexModel : PageModel
 
             ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
             HttpContext.Session.SetProfilingSort(SortColumn, SortDescending.GetValueOrDefault());
-            StatusMessage = null;
+
+            if (isOracleProvider && ViewModel.Columns.Count == 0)
+            {
+                StatusMessage = "No profiling data was returned for the selected table. The connected account may not have visibility to its columns.";
+            }
+            else if (isOracleProvider && ViewModel.Columns.Count > 0 && ViewModel.Columns.All(column => !column.RowsProfiled.HasValue))
+            {
+                var firstProfileNote = ViewModel.Columns
+                    .Select(column => column.ProfileNote)
+                    .FirstOrDefault(note => !string.IsNullOrWhiteSpace(note));
+                StatusMessage = string.IsNullOrWhiteSpace(firstProfileNote)
+                    ? "Oracle returned table columns but no profile metrics. Verify SELECT privileges on the selected table."
+                    : firstProfileNote;
+            }
+            else
+            {
+                StatusMessage = null;
+            }
         }
         catch (InvalidOperationException ex)
         {

@@ -29,11 +29,16 @@ public class IndexModel : PageModel
     public string? SelectedObjectName { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public string? SelectedSchemaScope { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public string ViewMode { get; set; } = "Summary";
 
     public ScriptBrowserViewModel ViewModel { get; private set; } = new();
 
     public bool IsAccessProvider { get; private set; }
+
+    public bool RequiresObjectSchema { get; private set; }
 
     public bool SupportsSummary => IsAccessProvider
         && (string.Equals(SelectedObjectKind, "Form", StringComparison.OrdinalIgnoreCase)
@@ -91,6 +96,8 @@ public class IndexModel : PageModel
     {
         var connection = HttpContext.Session.GetConnection();
         IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
+        RequiresObjectSchema = connection is not null && DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
+
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {
             ViewModel = new ScriptBrowserViewModel();
@@ -107,6 +114,14 @@ public class IndexModel : PageModel
         }
 
         SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        if (RequiresObjectSchema)
+        {
+            SelectedSchemaScope ??= connection.SelectedSchemaScope;
+        }
+        else
+        {
+            SelectedSchemaScope = null;
+        }
 
         if (string.IsNullOrWhiteSpace(SelectedDatabaseName))
         {
@@ -119,6 +134,13 @@ public class IndexModel : PageModel
         {
             ViewModel = new ScriptBrowserViewModel();
             StatusMessage = "Select an object to view its script.";
+            return;
+        }
+
+        if (RequiresObjectSchema && string.IsNullOrWhiteSpace(SelectedObjectSchemaName))
+        {
+            ViewModel = new ScriptBrowserViewModel();
+            StatusMessage = "Select an object that includes a schema/owner.";
             return;
         }
 

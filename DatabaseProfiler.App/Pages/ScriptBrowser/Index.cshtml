@@ -16,6 +16,7 @@
 <div class="mb-3 d-flex flex-wrap gap-2">
     <a asp-page="/ObjectBrowser/Index"
        asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+       asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
        class="btn btn-outline-secondary btn-sm">
         Back to Object Browser
     </a>
@@ -25,6 +26,7 @@
         <div class="btn-group btn-group-sm" role="group" aria-label="Definition display mode">
             <a asp-page="/ScriptBrowser/Index"
                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                asp-route-SelectedObjectKind="@Model.SelectedObjectKind"
                asp-route-SelectedObjectSchemaName="@Model.SelectedObjectSchemaName"
                asp-route-SelectedObjectName="@Model.SelectedObjectName"
@@ -34,6 +36,7 @@
             </a>
             <a asp-page="/ScriptBrowser/Index"
                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                asp-route-SelectedObjectKind="@Model.SelectedObjectKind"
                asp-route-SelectedObjectSchemaName="@Model.SelectedObjectSchemaName"
                asp-route-SelectedObjectName="@Model.SelectedObjectName"

@@ -27,6 +27,9 @@ public class IndexModel : PageModel
     public string? SelectedTableName { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public string? SelectedSchemaScope { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public string? SortColumn { get; set; }
 
     [BindProperty(SupportsGet = true)]
@@ -81,6 +84,14 @@ public class IndexModel : PageModel
         }
 
         SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+        {
+            SelectedSchemaScope ??= connection.SelectedSchemaScope;
+        }
+        else
+        {
+            SelectedSchemaScope = null;
+        }
 
         if (string.IsNullOrWhiteSpace(SelectedTableSelectionValue)
             && string.IsNullOrWhiteSpace(SelectedTableSchemaName)
