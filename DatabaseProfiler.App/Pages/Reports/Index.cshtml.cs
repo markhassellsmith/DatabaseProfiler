@@ -27,6 +27,7 @@ public class IndexModel : PageModel
         var supportsReporting = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Reporting);
         var supportsScriptExport = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.ScriptExport);
         var supportsRelationships = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Relationships);
+        var supportsConstraints = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Constraints);
         var supportsErd = DatabaseProviderCapabilities.Supports(providerType, DatabaseFeature.Erd);
 
         ReportChoices =
@@ -52,6 +53,13 @@ public class IndexModel : PageModel
                 supportsRelationships ? "Open relationships report" : "Not available yet",
                 supportsRelationships ? "/Relationships/Index" : null,
                 supportsRelationships ? null : $"{providerName} relationship reporting is not available in this release yet."),
+            new ReportChoiceViewModel(
+                "Excel Report on Constraints",
+                "Generate an Excel report with separate sheets for each constraint type (Primary Keys, Foreign Keys, Unique, Check, Not Null).",
+                "Excel",
+                supportsConstraints ? "Open constraints report" : "Not available yet",
+                supportsConstraints ? "/Constraints/Index" : null,
+                supportsConstraints ? null : $"{providerName} constraint reporting is not available in this release yet."),
             new ReportChoiceViewModel(
                 "Entity-Relationship Diagram",
                 "Generate entity-relationship diagrams for Visio import or Mermaid markdown viewers. Export selected tables with relationships in SQL DDL or Mermaid format.",
