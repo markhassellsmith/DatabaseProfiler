@@ -57,6 +57,17 @@ public sealed class TableProfilingService
                 cancellationToken);
         }
 
+        if (connection.ProviderType == DatabaseProviderType.Oracle)
+        {
+            return await OracleTableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                null,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
         if (connection.ProviderType == DatabaseProviderType.MicrosoftAccess)
         {
             return await MicrosoftAccessTableProfilingService.ProfileTableAsync(
@@ -121,6 +132,17 @@ public sealed class TableProfilingService
         if (connection.ProviderType == DatabaseProviderType.IBMDb2)
         {
             return await Db2TableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                tables,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.Oracle)
+        {
+            return await OracleTableProfilingService.ProfileTableAsync(
                 connection,
                 databaseName,
                 tables,
@@ -817,8 +839,8 @@ public sealed class TableProfilingService
                 ? $"MIN(CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(minAlias)}"
                 : $"NULL AS {QuoteIdentifier(minAlias)}");
             selectExpressions.Add(column.IncludeAverage
-                ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN CAST({columnReference} AS decimal(38, 10)) END) AS {QuoteIdentifier(averageAlias)}"
-                : $"NULL AS {QuoteIdentifier(averageAlias)}");
+               ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(averageAlias)}"
+               : $"NULL AS {QuoteIdentifier(averageAlias)}");
             selectExpressions.Add(column.IncludeMinMax
                 ? $"MAX(CASE WHEN {columnReference} IS NOT NULL THEN {columnReference} END) AS {QuoteIdentifier(maxAlias)}"
                 : $"NULL AS {QuoteIdentifier(maxAlias)}");
@@ -832,8 +854,8 @@ public sealed class TableProfilingService
                 ? $"MAX(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier(maxLengthAlias)}"
                 : $"NULL AS {QuoteIdentifier(maxLengthAlias)}");
             selectExpressions.Add(column.IncludeCharacterLength
-                ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN CAST(LEN({stringValueExpression}) AS decimal(38, 10)) END) AS {QuoteIdentifier(averageLengthAlias)}"
-                : $"NULL AS {QuoteIdentifier(averageLengthAlias)}");
+               ? $"AVG(CASE WHEN {columnReference} IS NOT NULL THEN LEN({stringValueExpression}) END) AS {QuoteIdentifier(averageLengthAlias)}"
+               : $"NULL AS {QuoteIdentifier(averageLengthAlias)}");
             selectExpressions.Add(column.IncludeCharacterLength
                 ? $"SUM(CASE WHEN {columnReference} IS NOT NULL AND {stringValueExpression} = N'' THEN CAST(1 AS bigint) ELSE CAST(0 AS bigint) END) AS {QuoteIdentifier(emptyStringCountAlias)}"
                 : $"NULL AS {QuoteIdentifier(emptyStringCountAlias)}");
@@ -899,8 +921,8 @@ public sealed class TableProfilingService
         {
             int intValue => intValue,
             short shortValue => shortValue,
-            long longValue => checked((int)longValue),
-            decimal decimalValue => checked((int)decimalValue),
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
             _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
         };
     }
@@ -918,10 +940,10 @@ public sealed class TableProfilingService
         {
             int intValue => intValue,
             short shortValue => shortValue,
-            long longValue => checked((int)longValue),
-            decimal decimalValue => checked((int)decimalValue),
-            double doubleValue => checked((int)doubleValue),
-            float floatValue => checked((int)floatValue),
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
+            double doubleValue => doubleValue > int.MaxValue || doubleValue < int.MinValue ? null : (int?)doubleValue,
+            float floatValue => floatValue > int.MaxValue || floatValue < int.MinValue ? null : (int?)floatValue,
             _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
         };
     }

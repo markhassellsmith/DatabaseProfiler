@@ -452,8 +452,8 @@ internal static class PostgreSqlTableProfilingService
         {
             int intValue => intValue,
             short shortValue => shortValue,
-            long longValue => checked((int)longValue),
-            decimal decimalValue => checked((int)decimalValue),
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
             _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
         };
     }

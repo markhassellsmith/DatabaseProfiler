@@ -297,19 +297,64 @@ internal static class MicrosoftAccessTableProfilingService
     private static int? ReadNullableInt(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : Convert.ToInt32(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            int intValue => intValue,
+            short shortValue => shortValue,
+            long longValue => longValue > int.MaxValue || longValue < int.MinValue ? null : (int?)longValue,
+            decimal decimalValue => decimalValue > int.MaxValue || decimalValue < int.MinValue ? null : (int?)decimalValue,
+            double doubleValue => doubleValue > int.MaxValue || doubleValue < int.MinValue ? null : (int?)doubleValue,
+            float floatValue => floatValue > int.MaxValue || floatValue < int.MinValue ? null : (int?)floatValue,
+            _ => Convert.ToInt32(value, CultureInfo.InvariantCulture)
+        };
     }
 
     private static long? ReadNullableLong(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : Convert.ToInt64(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            long longValue => longValue,
+            int intValue => intValue,
+            short shortValue => shortValue,
+            decimal decimalValue => decimalValue > long.MaxValue || decimalValue < long.MinValue ? null : (long?)decimalValue,
+            double doubleValue => doubleValue > long.MaxValue || doubleValue < long.MinValue ? null : (long?)doubleValue,
+            float floatValue => floatValue > long.MaxValue || floatValue < long.MinValue ? null : (long?)floatValue,
+            _ => Convert.ToInt64(value, CultureInfo.InvariantCulture)
+        };
     }
 
     private static decimal? ReadNullableDecimal(System.Data.Common.DbDataReader reader, string columnName)
     {
         var ordinal = reader.GetOrdinal(columnName);
-        return reader.IsDBNull(ordinal) ? null : Convert.ToDecimal(reader.GetValue(ordinal), CultureInfo.InvariantCulture);
+        if (reader.IsDBNull(ordinal))
+        {
+            return null;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            decimal decimalValue => decimalValue,
+            double doubleValue => doubleValue > (double)decimal.MaxValue || doubleValue < (double)decimal.MinValue ? null : (decimal?)doubleValue,
+            float floatValue => floatValue > (float)decimal.MaxValue || floatValue < (float)decimal.MinValue ? null : (decimal?)floatValue,
+            int intValue => intValue,
+            long longValue => longValue,
+            short shortValue => shortValue,
+            _ => Convert.ToDecimal(value, CultureInfo.InvariantCulture)
+        };
     }
 
     private static DateTime? ReadNullableDateTime(object? value)
