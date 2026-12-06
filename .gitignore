@@ -72,3 +72,6 @@ DatabaseProfiler.App/App_Data/AccessUploads/*.ACCDB
 !DatabaseProfiler.App/App_Data/TableReports/jobs/.gitkeep
 !DatabaseProfiler.App/App_Data/TableReports/artifacts/.gitkeep
 !DatabaseProfiler.App/App_Data/DataProtectionKeys/.gitkeep
+
+# Session-specific working files and checkpoints
+session-state/
