@@ -290,6 +290,27 @@ public sealed class SchemaDiscoveryService
         return await provider.DiscoverRelationshipsAsync(connection, databaseName, cancellationToken);
     }
 
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        if (string.IsNullOrWhiteSpace(connection.ServerName))
+        {
+            throw new InvalidOperationException("A server name is required before schema discovery can run.");
+        }
+
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("A database name is required before schema discovery can run.");
+        }
+
+        var provider = _providerResolver.Resolve(connection);
+        return await provider.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+    }
+
     private static SchemaTableModel? ResolveSelectedTable(
         IReadOnlyList<SchemaTableModel> tables,
         string? selectedTableSchemaName,

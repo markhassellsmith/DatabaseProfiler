@@ -195,6 +195,18 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await PostgreSqlConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (NpgsqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Constraint discovery failed.", ex);
+        }
+    }
+
     private static async Task<string?> LoadViewScriptAsync(
         NpgsqlConnection sqlConnection,
         string schemaName,

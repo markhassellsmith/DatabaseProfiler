@@ -9,6 +9,8 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
 {
     private const int DefaultPort = 1521;
 
+    private const string ExcludedSystemOwners = "'SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'DBSNMP', 'APPQOSSYS', 'AUDSYS', 'GSMADMIN_INTERNAL', 'LBACSYS', 'OUTLN', 'WMSYS', 'ANONYMOUS'";
+
     public DatabaseProviderType ProviderType => DatabaseProviderType.Oracle;
 
     public async Task CanConnectAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)
@@ -65,7 +67,7 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException($"Table discovery failed: {FormatOracleConnectionError(ex)}", ex);
+            throw new DatabaseMetadataProviderException($"Table discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
     }
 
@@ -82,7 +84,7 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException($"Column discovery failed: {FormatOracleConnectionError(ex)}", ex);
+            throw new DatabaseMetadataProviderException($"Column discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
     }
 
@@ -95,29 +97,83 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
             await using var sqlConnection = new OracleConnection(BuildConnectionString(connection, databaseName));
             await sqlConnection.OpenAsync(cancellationToken);
 
-            var views = await LoadObjectEntriesAsync(sqlConnection, """
+            var views = await LoadObjectEntriesAsync(sqlConnection, $"""
                 SELECT owner, object_name
-                FROM all_objects
-                WHERE object_type = 'VIEW'
-                  AND owner NOT IN ('SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'DBSNMP', 'APPQOSSYS', 'AUDSYS', 'GSMADMIN_INTERNAL', 'LBACSYS', 'OUTLN', 'WMSYS', 'ANONYMOUS')
+                FROM (
+                    SELECT o.owner, o.object_name
+                    FROM all_objects o
+                    WHERE o.object_type = 'VIEW'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                    UNION
+                    SELECT s.owner, s.synonym_name
+                    FROM all_synonyms s
+                    INNER JOIN all_objects o
+                        ON o.owner = s.table_owner
+                       AND o.object_name = s.table_name
+                    WHERE s.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
+                      AND o.object_type = 'VIEW'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                )
                 ORDER BY owner, object_name
                 """, cancellationToken);
 
-            var functions = await LoadObjectEntriesAsync(sqlConnection, """
+            var functions = await LoadObjectEntriesAsync(sqlConnection, $"""
                 SELECT owner, object_name
-                FROM all_objects
-                WHERE object_type = 'FUNCTION'
-                  AND owner NOT IN ('SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'DBSNMP', 'APPQOSSYS', 'AUDSYS', 'GSMADMIN_INTERNAL', 'LBACSYS', 'OUTLN', 'WMSYS', 'ANONYMOUS')
+                FROM (
+                    SELECT o.owner, o.object_name
+                    FROM all_objects o
+                    WHERE o.object_type = 'FUNCTION'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                    UNION
+                    SELECT s.owner, s.synonym_name
+                    FROM all_synonyms s
+                    INNER JOIN all_objects o
+                        ON o.owner = s.table_owner
+                       AND o.object_name = s.table_name
+                    WHERE s.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
+                      AND o.object_type = 'FUNCTION'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                )
                 ORDER BY owner, object_name
                 """, cancellationToken);
 
-            var procedures = await LoadObjectEntriesAsync(sqlConnection, """
+            var procedures = await LoadObjectEntriesAsync(sqlConnection, $"""
                 SELECT owner, object_name
-                FROM all_objects
-                WHERE object_type = 'PROCEDURE'
-                  AND owner NOT IN ('SYS', 'SYSTEM', 'XDB', 'MDSYS', 'CTXSYS', 'ORDSYS', 'DBSNMP', 'APPQOSSYS', 'AUDSYS', 'GSMADMIN_INTERNAL', 'LBACSYS', 'OUTLN', 'WMSYS', 'ANONYMOUS')
+                FROM (
+                    SELECT o.owner, o.object_name
+                    FROM all_objects o
+                    WHERE o.object_type = 'PROCEDURE'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                    UNION
+                    SELECT s.owner, s.synonym_name
+                    FROM all_synonyms s
+                    INNER JOIN all_objects o
+                        ON o.owner = s.table_owner
+                       AND o.object_name = s.table_name
+                    WHERE s.owner = SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')
+                      AND o.object_type = 'PROCEDURE'
+                      AND o.owner NOT IN ({ExcludedSystemOwners})
+                )
                 ORDER BY owner, object_name
                 """, cancellationToken);
+
+            var packages = await LoadObjectEntriesAsync(sqlConnection, $"""
+                SELECT owner, object_name
+                FROM all_objects o
+                WHERE o.object_type = 'PACKAGE'
+                  AND o.owner NOT IN ({ExcludedSystemOwners})
+                ORDER BY owner, object_name
+                """, cancellationToken);
+
+            var packageBodies = await LoadObjectEntriesAsync(sqlConnection, $"""
+                SELECT owner, object_name
+                FROM all_objects o
+                WHERE o.object_type = 'PACKAGE BODY'
+                  AND o.owner NOT IN ({ExcludedSystemOwners})
+                ORDER BY owner, object_name
+                """, cancellationToken);
+
+            var allProcedures = procedures.Concat(packages).Concat(packageBodies).Distinct(new SchemaObjectEntryModelEqualityComparer()).ToList();
 
             return new SchemaBrowserViewModel
             {
@@ -129,15 +185,15 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
                 Views = views,
                 FunctionCount = functions.Count,
                 Functions = functions,
-                StoredProcedureCount = procedures.Count,
-                StoredProcedures = procedures,
+                StoredProcedureCount = allProcedures.Count,
+                StoredProcedures = allProcedures,
                 UserDefinedTypeCount = 0,
                 UserDefinedTypes = []
             };
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException($"Object discovery failed: {FormatOracleConnectionError(ex)}", ex);
+            throw new DatabaseMetadataProviderException($"Object discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
     }
 
@@ -154,40 +210,56 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
             await using var sqlConnection = new OracleConnection(BuildConnectionString(connection, databaseName));
             await sqlConnection.OpenAsync(cancellationToken);
 
-            var objectType = objectKind switch
-            {
-                var value when value.Equals("View", StringComparison.OrdinalIgnoreCase) => "VIEW",
-                var value when value.Equals("Function", StringComparison.OrdinalIgnoreCase) => "FUNCTION",
-                var value when value.Equals("StoredProcedure", StringComparison.OrdinalIgnoreCase) => "PROCEDURE",
-                _ => null
-            };
+            var candidateObjectTypes = ResolveCandidateObjectTypes(objectKind);
 
-            if (string.IsNullOrWhiteSpace(objectType))
+            if (candidateObjectTypes.Count == 0)
             {
                 return null;
             }
 
-            if (objectType == "VIEW")
+            var referencesToTry = new List<(string SchemaName, string ObjectName)>
             {
-                var viewText = await LoadViewTextAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
-                if (!string.IsNullOrWhiteSpace(viewText))
+                (objectSchemaName, objectName)
+            };
+
+            var synonymTarget = await ResolveSynonymTargetAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
+            if (synonymTarget.HasValue)
+            {
+                referencesToTry.Add(synonymTarget.Value);
+            }
+
+            foreach (var reference in referencesToTry.Distinct())
+            {
+                if (candidateObjectTypes.Contains("VIEW", StringComparer.OrdinalIgnoreCase))
                 {
-                    return $"CREATE OR REPLACE VIEW {QuoteIdentifier(objectSchemaName)}.{QuoteIdentifier(objectName)} AS\n{viewText.Trim()};";
+                    var viewText = await LoadViewTextAsync(sqlConnection, reference.SchemaName, reference.ObjectName, cancellationToken);
+                    if (!string.IsNullOrWhiteSpace(viewText))
+                    {
+                        return $"CREATE OR REPLACE VIEW {QuoteIdentifier(reference.SchemaName)}.{QuoteIdentifier(reference.ObjectName)} AS\n{viewText.Trim()};";
+                    }
+                }
+
+                foreach (var objectType in candidateObjectTypes)
+                {
+                    try
+                    {
+                        var script = await LoadObjectScriptAsync(sqlConnection, objectType, reference.SchemaName, reference.ObjectName, cancellationToken);
+                        if (!string.IsNullOrWhiteSpace(script))
+                        {
+                            return script;
+                        }
+                    }
+                    catch (OracleException ex) when (ex.Number == 31603)
+                    {
+                    }
                 }
             }
 
-            try
-            {
-                return await LoadObjectScriptAsync(sqlConnection, objectType, objectSchemaName, objectName, cancellationToken);
-            }
-            catch (OracleException ex) when (ex.Number == 31603)
-            {
-                return null;
-            }
+            return null;
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException($"Script discovery failed: {FormatOracleConnectionError(ex)}", ex);
+            throw new DatabaseMetadataProviderException($"Script discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
     }
 
@@ -199,11 +271,47 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException($"Relationship discovery failed: {FormatOracleConnectionError(ex)}", ex);
+            throw new DatabaseMetadataProviderException($"Relationship discovery failed: {FormatOracleMetadataError(ex)}", ex);
+        }
+    }
+
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await OracleConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (OracleException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Constraint discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
     }
 
     private static async Task<string?> LoadObjectScriptAsync(
+        OracleConnection sqlConnection,
+        string objectType,
+        string objectSchemaName,
+        string objectName,
+        CancellationToken cancellationToken)
+    {
+        // For packages, try to load both SPEC and BODY
+        if (objectType.Equals("PACKAGE", StringComparison.OrdinalIgnoreCase))
+        {
+            var spec = await LoadPackageComponentAsync(sqlConnection, "PACKAGE", objectSchemaName, objectName, cancellationToken);
+            var body = await LoadPackageComponentAsync(sqlConnection, "PACKAGE BODY", objectSchemaName, objectName, cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(spec) && !string.IsNullOrWhiteSpace(body))
+            {
+                return $"{spec.Trim()}\n/\n\n{body.Trim()}";
+            }
+
+            return !string.IsNullOrWhiteSpace(spec) ? spec.Trim() : body?.Trim();
+        }
+
+        return await LoadPackageComponentAsync(sqlConnection, objectType, objectSchemaName, objectName, cancellationToken);
+    }
+
+    private static async Task<string?> LoadPackageComponentAsync(
         OracleConnection sqlConnection,
         string objectType,
         string objectSchemaName,
@@ -217,14 +325,33 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         command.Parameters.Add(new OracleParameter("ObjectName", OracleDbType.Varchar2, objectName, ParameterDirection.Input));
         command.Parameters.Add(new OracleParameter("SchemaName", OracleDbType.Varchar2, objectSchemaName, ParameterDirection.Input));
 
-        var ddl = await command.ExecuteScalarAsync(cancellationToken);
-        if (ddl is null || ddl is DBNull)
+        try
         {
+            var ddl = await command.ExecuteScalarAsync(cancellationToken);
+            if (ddl is null || ddl is DBNull)
+            {
+                return null;
+            }
+
+            var script = Convert.ToString(ddl);
+            return string.IsNullOrWhiteSpace(script) ? null : script.Trim();
+        }
+        catch (OracleException ex) when (ex.Number == 31603 || ex.Number == 2289)
+        {
+            // Object not found or insufficient privileges
             return null;
         }
+    }
 
-        var script = Convert.ToString(ddl);
-        return string.IsNullOrWhiteSpace(script) ? null : script.Trim();
+    private static IReadOnlyList<string> ResolveCandidateObjectTypes(string? objectKind)
+    {
+        return objectKind?.ToUpperInvariant() switch
+        {
+            "VIEW" => ["VIEW"],
+            "FUNCTION" => ["FUNCTION"],
+            "STOREDPROCEDURE" => ["PROCEDURE", "PACKAGE", "PACKAGE BODY"],
+            _ => []
+        };
     }
 
     private static async Task<string?> LoadViewTextAsync(
@@ -253,6 +380,40 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         return $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 
+    private static async Task<(string SchemaName, string ObjectName)?> ResolveSynonymTargetAsync(
+        OracleConnection sqlConnection,
+        string objectSchemaName,
+        string objectName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.BindByName = true;
+        command.CommandText = """
+            SELECT table_owner, table_name
+            FROM (
+                SELECT table_owner, table_name,
+                       CASE WHEN owner = :SchemaName THEN 0 ELSE 1 END AS owner_rank
+                FROM all_synonyms
+                WHERE synonym_name = :ObjectName
+                  AND owner IN (:SchemaName, 'PUBLIC')
+            )
+            WHERE table_owner IS NOT NULL
+              AND table_name IS NOT NULL
+            ORDER BY owner_rank
+            FETCH FIRST 1 ROWS ONLY
+            """;
+        command.Parameters.Add("SchemaName", OracleDbType.Varchar2).Value = objectSchemaName;
+        command.Parameters.Add("ObjectName", OracleDbType.Varchar2).Value = objectName;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return (reader.GetString(0), reader.GetString(1));
+    }
+
     private static async Task<IReadOnlyList<SchemaObjectEntryModel>> LoadObjectEntriesAsync(
         OracleConnection sqlConnection,
         string query,
@@ -278,13 +439,14 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
 
     private static string FormatOracleConnectionError(OracleException ex)
     {
-        var baseMessage = $"ORA-{ex.Number:00000}: {ex.Message}";
-
         var providerErrorDetails = ex.Errors
             .Cast<OracleError>()
             .Select(error => $"ORA-{error.Number:00000}: {error.Message}")
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+
+        var baseMessage = providerErrorDetails.FirstOrDefault()
+            ?? $"ORA-{ex.Number:00000}: {ex.Message}";
 
         var normalizedNumber = ex.Number;
         if (ex.Number == 50000 && ex.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase))
@@ -301,6 +463,33 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
             12170 => "Connection timed out. Verify network path, host/port, and firewall rules.",
             17002 => "I/O error. Verify host[:port]/service-name, NAT forwarding, and listener service registration.",
             _ => "Verify host[:port]/service-name, listener availability, and credentials."
+        };
+
+        if (providerErrorDetails.Length <= 1)
+        {
+            return $"{baseMessage} {hint}";
+        }
+
+        return $"{baseMessage} Provider details: {string.Join(" | ", providerErrorDetails)} {hint}";
+    }
+
+    private static string FormatOracleMetadataError(OracleException ex)
+    {
+        var providerErrorDetails = ex.Errors
+            .Cast<OracleError>()
+            .Select(error => $"ORA-{error.Number:00000}: {error.Message}")
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        var baseMessage = providerErrorDetails.FirstOrDefault()
+            ?? $"ORA-{ex.Number:00000}: {ex.Message}";
+
+        var hint = ex.Number switch
+        {
+            942 => "The connected account cannot see the target object or dictionary view. Verify grants and synonyms for the selected schema.",
+            1031 => "Insufficient privileges. Grant access to object metadata (ALL_* views) and DBMS_METADATA where required.",
+            31603 => "The object definition is not available via DBMS_METADATA for this account or object type.",
+            _ => "Verify object visibility and metadata privileges for the connected account."
         };
 
         if (providerErrorDetails.Length <= 1)
@@ -457,4 +646,21 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
     }
 
     private readonly record struct OracleEndpoint(string Host, int Port, string ServiceName);
+}
+
+file sealed class SchemaObjectEntryModelEqualityComparer : IEqualityComparer<SchemaObjectEntryModel>
+{
+    public bool Equals(SchemaObjectEntryModel? x, SchemaObjectEntryModel? y)
+    {
+        if (ReferenceEquals(x, y))
+            return true;
+        if (x is null || y is null)
+            return false;
+        return x.SchemaName == y.SchemaName && x.Name == y.Name;
+    }
+
+    public int GetHashCode(SchemaObjectEntryModel obj)
+    {
+        return HashCode.Combine(obj.SchemaName, obj.Name);
+    }
 }

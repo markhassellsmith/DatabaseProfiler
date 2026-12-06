@@ -31,4 +31,6 @@ public interface IDatabaseMetadataProvider
         CancellationToken cancellationToken);
 
     Task<RelationshipBrowserViewModel> DiscoverRelationshipsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken);
+
+    Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken);
 }

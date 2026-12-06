@@ -134,4 +134,16 @@ public sealed class SqlServerMetadataProvider : IDatabaseMetadataProvider
             throw new DatabaseMetadataProviderException("Relationship discovery failed.", ex);
         }
     }
+
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await SqlServerConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (SqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Constraint discovery failed.", ex);
+        }
+    }
 }

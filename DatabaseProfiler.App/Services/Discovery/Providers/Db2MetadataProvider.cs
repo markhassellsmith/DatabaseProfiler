@@ -1,4 +1,5 @@
 using System.Text;
+using System.Data.Common;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using IBM.Data.Db2;
@@ -191,6 +192,18 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Db2ConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (DB2Exception ex)
+        {
+            throw new DatabaseMetadataProviderException($"Constraint discovery failed: {ex.Message}", ex);
+        }
+    }
+
     private static async Task<string?> LoadViewScriptAsync(
         DB2Connection sqlConnection,
         string schemaName,
@@ -256,7 +269,7 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
             {
                 SchemaName = (Convert.ToString(reader.GetValue(0)) ?? string.Empty).TrimEnd(),
                 Name = (Convert.ToString(reader.GetValue(1)) ?? string.Empty).TrimEnd(),
-                ScriptAvailable = reader.FieldCount < 3 || Convert.ToInt32(reader.GetValue(2)) != 0
+                ScriptAvailable = reader.FieldCount < 3 || ReadBoolean(reader, 2)
             });
         }
 
@@ -266,6 +279,26 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
     private static string QuoteIdentifier(string identifier)
     {
         return $"\"{identifier.Replace("\"", "\"\"")}\"";
+    }
+
+    private static bool ReadBoolean(DbDataReader reader, int ordinal)
+    {
+        if (reader.IsDBNull(ordinal))
+        {
+            return false;
+        }
+
+        var value = reader.GetValue(ordinal);
+        return value switch
+        {
+            bool boolValue => boolValue,
+            int intValue => intValue != 0,
+            long longValue => longValue != 0,
+            short shortValue => shortValue != 0,
+            byte byteValue => byteValue != 0,
+            decimal decimalValue => decimalValue != 0,
+            _ => Convert.ToBoolean(value)
+        };
     }
 
     internal static string BuildConnectionString(ConnectionSessionModel connection, string? databaseName = null)

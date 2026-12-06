@@ -190,6 +190,18 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await MySqlConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (MySqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Constraint discovery failed.", ex);
+        }
+    }
+
     private static async Task<string?> LoadViewScriptAsync(
         MySqlConnection sqlConnection,
         string schemaName,

@@ -168,6 +168,26 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await MicrosoftAccessConstraintDiscovery.DiscoverConstraintsAsync(connection, databaseName, cancellationToken);
+        }
+        catch (OleDbException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Constraint discovery failed: {ex.Message}", ex);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException($"Constraint discovery failed: {ex.Message}", ex);
+        }
+    }
+
+
     [SupportedOSPlatform("windows")]
     internal static async Task<OleDbConnection> OpenConnectionAsync(
         ConnectionSessionModel connection,

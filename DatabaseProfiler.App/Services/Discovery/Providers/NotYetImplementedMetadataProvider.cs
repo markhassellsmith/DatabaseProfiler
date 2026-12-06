@@ -53,6 +53,11 @@ public sealed class NotYetImplementedMetadataProvider : IDatabaseMetadataProvide
         throw CreateNotAvailableException();
     }
 
+    public Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        throw CreateNotAvailableException();
+    }
+
     private DatabaseMetadataProviderException CreateNotAvailableException()
     {
         var providerName = DatabaseProviderCapabilities.GetDisplayName(ProviderType);
