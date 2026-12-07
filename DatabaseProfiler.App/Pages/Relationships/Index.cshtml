@@ -4,6 +4,7 @@
     ViewData["Title"] = "Relationships";
 }
 
+
 <h1>Relationships</h1>
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
@@ -11,6 +12,14 @@
     <div class="alert alert-info" role="alert">
         @Model.StatusMessage
     </div>
+}
+
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
 }
 
 @if (Model.ViewModel != null)
@@ -109,7 +118,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerExplicit">
-            <table class="table table-hover table-sm compact-table" id="explicitTable">
+            <table class="table table-hover table-sm compact-table relationships-table" id="explicitTable">
                 <thead>
                     <tr>
                         <th>Parent Table</th>
@@ -279,7 +288,7 @@
             </div>
 
             <div class="table-responsive" id="tableContainerSuggested">
-            <table class="table table-hover table-sm compact-table suggested-table" id="suggestedTable">
+            <table class="table table-hover table-sm compact-table suggested-table relationships-table" id="suggestedTable">
                 <thead>
                     <tr>
                         <th>Parent Table</th>

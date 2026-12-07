@@ -36,6 +36,14 @@
     </div>
 </div>
 
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+
 <form method="post" asp-page-handler="Generate" class="card shadow-sm" id="script-export-form">
     <input type="hidden" asp-for="SelectedDatabaseName" />
     <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
@@ -409,6 +417,12 @@
                         if (!response.ok) {
                             const message = await response.text();
                             throw new Error(message || `Script export failed (${response.status}).`);
+                        }
+
+                        const contentType = response.headers.get('Content-Type') || '';
+                        if (!contentType.toLowerCase().includes('application/zip')) {
+                            const message = await response.text();
+                            throw new Error(message || 'The server returned an unexpected response instead of a ZIP package.');
                         }
 
                         const disposition = response.headers.get('Content-Disposition') || '';

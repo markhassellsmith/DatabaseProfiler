@@ -50,6 +50,14 @@
     </ul>
 </div>
 
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get" class="mb-3">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+
 <form method="post" asp-page-handler="Export">
     <input type="hidden" asp-for="SelectedDatabaseName" />
 

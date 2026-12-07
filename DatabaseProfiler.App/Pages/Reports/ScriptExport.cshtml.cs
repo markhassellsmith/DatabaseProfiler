@@ -26,6 +26,14 @@ public class ScriptExportModel : PageModel
     [BindProperty]
     public string[] SelectedObjectValues { get; set; } = [];
 
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
     public SchemaBrowserViewModel Browser { get; private set; } = new();
 
     public string? DatabaseName { get; private set; }
@@ -64,27 +72,27 @@ public class ScriptExportModel : PageModel
 
         if (!string.IsNullOrWhiteSpace(StatusMessage))
         {
-            return Page();
+            return ExportError(StatusMessage);
         }
 
         if (!HasSelection)
         {
             StatusMessage = "Select at least one object kind before generating the ZIP package.";
-            return Page();
+            return ExportError(StatusMessage);
         }
 
         var connection = HttpContext.Session.GetConnection();
         if (connection is null || string.IsNullOrWhiteSpace(DatabaseName))
         {
             StatusMessage = "Connect to a database server and select a database first.";
-            return Page();
+            return ExportError(StatusMessage);
         }
 
         if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.ScriptExport))
         {
             var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
             StatusMessage = $"{providerName} script export is not available in this release yet.";
-            return Page();
+            return ExportError(StatusMessage);
         }
 
         try
@@ -100,17 +108,17 @@ public class ScriptExportModel : PageModel
         catch (DatabaseMetadataProviderException ex)
         {
             StatusMessage = ex.Message;
-            return Page();
+            return ExportError(StatusMessage);
         }
         catch (InvalidOperationException ex)
         {
             StatusMessage = ex.Message;
-            return Page();
+            return ExportError(StatusMessage);
         }
         catch (OperationCanceledException)
         {
             StatusMessage = "Script export was canceled.";
-            return Page();
+            return ExportError(StatusMessage, StatusCodes.Status499ClientClosedRequest);
         }
     }
 
@@ -167,12 +175,35 @@ public class ScriptExportModel : PageModel
         try
         {
             var browser = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-            Browser = browser;
             IsAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
-            ViewCount = browser.ViewCount;
-            StoredProcedureCount = browser.StoredProcedureCount;
-            FunctionCount = browser.FunctionCount;
-            UserDefinedTypeCount = browser.UserDefinedTypeCount;
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = SchemaDiscoveryService.CollectSchemaScopes(browser);
+                SelectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+                HttpContext.Session.SetSchemaScopes(SelectedSchemas, availableSchemas);
+                Browser = ApplySchemaFilter(browser, SelectedSchemas);
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = availableSchemas,
+                    SelectedSchemas = SelectedSchemas,
+                    ControlId = "script-export-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
+            }
+            else
+            {
+                Browser = browser;
+            }
+
+            ViewCount = Browser.ViewCount;
+            StoredProcedureCount = Browser.StoredProcedureCount;
+            FunctionCount = Browser.FunctionCount;
+            UserDefinedTypeCount = Browser.UserDefinedTypeCount;
         }
         catch (DatabaseMetadataProviderException ex)
         {
@@ -201,5 +232,40 @@ public class ScriptExportModel : PageModel
             .ToArray();
 
         StatusMessage = null;
+    }
+
+    private IActionResult ExportError(string message, int statusCode = StatusCodes.Status400BadRequest)
+    {
+        return string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
+            ? StatusCode(statusCode, message)
+            : Page();
+    }
+
+    private static SchemaBrowserViewModel ApplySchemaFilter(
+        SchemaBrowserViewModel browser,
+        IReadOnlyCollection<string> selectedSchemas)
+    {
+        var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+        var tables = browser.Tables.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+        var views = browser.Views.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+        var storedProcedures = browser.StoredProcedures.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+        var functions = browser.Functions.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+        var userDefinedTypes = browser.UserDefinedTypes.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+
+        return new SchemaBrowserViewModel
+        {
+            ServerName = browser.ServerName,
+            DatabaseName = browser.DatabaseName,
+            Tables = tables,
+            TableCount = tables.Length,
+            Views = views,
+            ViewCount = views.Length,
+            StoredProcedures = storedProcedures,
+            StoredProcedureCount = storedProcedures.Length,
+            Functions = functions,
+            FunctionCount = functions.Length,
+            UserDefinedTypes = userDefinedTypes,
+            UserDefinedTypeCount = userDefinedTypes.Length
+        };
     }
 }

@@ -22,6 +22,14 @@ public class TablesModel : PageModel
     [BindProperty]
     public string[] SelectedTableValues { get; set; } = Array.Empty<string>();
 
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
     public IReadOnlyList<SchemaTableModel> AvailableTables { get; private set; } = Array.Empty<SchemaTableModel>();
 
     public IReadOnlyList<string> SelectedTableDisplayNames { get; private set; } = Array.Empty<string>();
@@ -98,7 +106,33 @@ public class TablesModel : PageModel
         try
         {
             var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-            AvailableTables = discovery.Tables;
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = SchemaDiscoveryService.CollectSchemaScopes(discovery);
+                var selectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+                HttpContext.Session.SetSchemaScopes(selectedSchemas, availableSchemas);
+                SelectedSchemas = selectedSchemas;
+                var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+                AvailableTables = discovery.Tables
+                    .Where(table => selectedSet.Contains(table.SchemaName))
+                    .ToArray();
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = availableSchemas,
+                    SelectedSchemas = selectedSchemas,
+                    ControlId = "table-report-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
+            }
+            else
+            {
+                AvailableTables = discovery.Tables;
+            }
         }
         catch (DatabaseMetadataProviderException ex)
         {
@@ -136,4 +170,5 @@ public class TablesModel : PageModel
 
         ReviewUrl = "/Reports/Confirm";
     }
+
 }

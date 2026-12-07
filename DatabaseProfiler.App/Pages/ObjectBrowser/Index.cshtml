@@ -4,6 +4,7 @@
     ViewData["Title"] = "Object Browser";
 }
 
+
 <h1>Object Browser</h1>
 
 @if (!string.IsNullOrWhiteSpace(Model.ProviderDisplayName))
@@ -22,14 +23,11 @@
     </div>
 }
 
-@if (Model.SupportsObjectSchemas)
+@if (Model.SchemaSelection is not null)
 {
-    <form method="get" class="row g-2 align-items-end mb-2">
+    <form method="get">
         <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
-        <div class="col-md-4">
-            <label asp-for="SelectedSchemaScope" class="form-label">Schema / Owner filter</label>
-            <select asp-for="SelectedSchemaScope" asp-items="Model.SchemaScopes" class="form-select" onchange="this.form.submit()"></select>
-        </div>
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
     </form>
 }
 
@@ -53,7 +51,7 @@
         <div id="schema-tables-collapse" class="accordion-collapse collapse" aria-labelledby="schema-tables-heading" data-bs-parent="#schema-browser-accordion">
             <div class="accordion-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0 align-middle">
+                    <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
                         <thead>
                             <tr>
                                 @if (Model.SupportsObjectSchemas)
@@ -159,7 +157,7 @@
         <div id="schema-views-collapse" class="accordion-collapse collapse" aria-labelledby="schema-views-heading" data-bs-parent="#schema-browser-accordion">
             <div class="accordion-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0 align-middle">
+                    <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
                         <thead>
                             <tr>
                                 @if (Model.SupportsObjectSchemas)
@@ -206,7 +204,7 @@
         <div id="schema-functions-collapse" class="accordion-collapse collapse" aria-labelledby="schema-functions-heading" data-bs-parent="#schema-browser-accordion">
             <div class="accordion-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0 align-middle">
+                    <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
                         <thead>
                             <tr>
                                 @if (Model.SupportsObjectSchemas)
@@ -253,7 +251,7 @@
         <div id="schema-stored-procedures-collapse" class="accordion-collapse collapse" aria-labelledby="schema-stored-procedures-heading" data-bs-parent="#schema-browser-accordion">
             <div class="accordion-body p-0">
                 <div class="table-responsive">
-                    <table class="table table-sm table-hover mb-0 align-middle">
+                    <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
                         <thead>
                             <tr>
                                 @if (Model.SupportsObjectSchemas)
@@ -373,7 +371,7 @@
             <div id="schema-user-defined-types-collapse" class="accordion-collapse collapse" aria-labelledby="schema-user-defined-types-heading" data-bs-parent="#schema-browser-accordion">
                 <div class="accordion-body p-0">
                     <div class="table-responsive">
-                        <table class="table table-sm table-hover mb-0 align-middle">
+                        <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
                             <thead>
                                 <tr>
                                     <th>Schema</th>
@@ -510,5 +508,6 @@
 
             applyObjectNameFilter();
         })();
+
     </script>
 }

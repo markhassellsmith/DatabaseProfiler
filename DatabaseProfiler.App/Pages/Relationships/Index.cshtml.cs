@@ -30,6 +30,14 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public bool ShowMediumConfidence { get; set; } = false;
 
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
     public RelationshipBrowserViewModel? ViewModel { get; private set; }
 
     public string? StatusMessage { get; private set; }
@@ -147,10 +155,43 @@ public class IndexModel : PageModel
             return;
         }
 
-        // Load all relationships (no filtering here - will be done client-side)
         try
         {
-            ViewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, SelectedDatabaseName, cancellationToken);
+            var discovered = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, SelectedDatabaseName, cancellationToken);
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    cancellationToken);
+                var selectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+
+                HttpContext.Session.SetSchemaScopes(selectedSchemas, availableSchemas);
+                SelectedSchemas = selectedSchemas;
+                var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+                var filteredRelationships = discovered.Relationships
+                    .Where(item => selectedSet.Contains(item.ParentSchema) || selectedSet.Contains(item.ChildSchema))
+                    .ToList();
+
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = availableSchemas,
+                    SelectedSchemas = selectedSchemas,
+                    ControlId = "relationship-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
+                ViewModel = new RelationshipBrowserViewModel { Relationships = filteredRelationships };
+            }
+            else
+            {
+                ViewModel = discovered;
+            }
+
             StatusMessage = null;
         }
         catch (DatabaseMetadataProviderException ex)
@@ -164,4 +205,5 @@ public class IndexModel : PageModel
             StatusMessage = ex.Message;
         }
     }
+
 }

@@ -19,12 +19,26 @@
 
 <div class="row">
     <div class="col-md-8">
-        <form method="post" class="card card-body shadow-sm">
-            <div class="mb-3">
-                <label asp-for="SelectedDatabaseName" class="form-label">@Model.DatabaseSelectionLabel</label>
-                <select asp-for="SelectedDatabaseName" class="form-select" asp-items="Model.DatabaseNames"></select>
-            </div>
-            <button type="submit" class="btn btn-primary">View Objects</button>
-        </form>
+        @if (Model.ShowSchemaSelection && Model.SchemaSelection is not null)
+        {
+            <form method="post" asp-page-handler="ViewObjects" class="card card-body shadow-sm">
+                <input type="hidden" asp-for="SelectedDatabaseName" />
+                <div class="mb-3">
+                    <label class="form-label">@Model.DatabaseSelectionLabel</label>
+                    <div class="form-control-plaintext fw-semibold">@Model.SelectedDatabaseName</div>
+                </div>
+                <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+            </form>
+        }
+        else
+        {
+            <form method="post" class="card card-body shadow-sm">
+                <div class="mb-3">
+                    <label asp-for="SelectedDatabaseName" class="form-label">@Model.DatabaseSelectionLabel</label>
+                    <select asp-for="SelectedDatabaseName" class="form-select" asp-items="Model.DatabaseNames"></select>
+                </div>
+                <button type="submit" class="btn btn-primary">Choose database</button>
+            </form>
+        }
     </div>
 </div>

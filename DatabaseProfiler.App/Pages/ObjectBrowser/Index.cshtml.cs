@@ -3,15 +3,12 @@ using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
 using DatabaseProfiler.App.Services.Discovery.Providers;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace DatabaseProfiler.App.Pages.ObjectBrowser;
 
 public class IndexModel : PageModel
 {
-    private const string AllSchemasOptionValue = "__all";
-
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
 
     public IndexModel(SchemaDiscoveryService schemaDiscoveryService)
@@ -25,9 +22,17 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? SelectedSchemaScope { get; set; }
 
-    public SchemaBrowserViewModel ViewModel { get; private set; } = new();
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
 
-    public SelectList SchemaScopes { get; private set; } = new(Array.Empty<SelectListItem>(), "Value", "Text");
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public IReadOnlyList<string> AvailableSchemas { get; private set; } = [];
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
+    public SchemaBrowserViewModel ViewModel { get; private set; } = new();
 
     public bool IsAccessProvider { get; private set; }
 
@@ -82,11 +87,6 @@ public class IndexModel : PageModel
             connection.SelectedSchemaScope = null;
         }
 
-        if (SupportsObjectSchemas && string.IsNullOrWhiteSpace(SelectedSchemaScope))
-        {
-            SelectedSchemaScope = connection.SelectedSchemaScope;
-        }
-
         if (string.IsNullOrWhiteSpace(SelectedDatabaseName))
         {
             ViewModel = new SchemaBrowserViewModel();
@@ -100,18 +100,32 @@ public class IndexModel : PageModel
 
             if (SupportsObjectSchemas)
             {
-                var schemaScopes = CollectSchemaScopes(discovery);
-                var normalizedSchemaScope = NormalizeSelectedSchemaScope(SelectedSchemaScope, schemaScopes);
+                AvailableSchemas = SchemaDiscoveryService.CollectSchemaScopes(discovery);
+                SelectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    AvailableSchemas,
+                    string.IsNullOrWhiteSpace(SelectedSchemaScope) ? connection.SelectedSchemaScope : SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
 
-                SelectedSchemaScope = normalizedSchemaScope is null ? AllSchemasOptionValue : normalizedSchemaScope;
-                SchemaScopes = BuildSchemaScopeSelectList(schemaScopes, SelectedSchemaScope);
-                ViewModel = ApplySchemaScopeFilter(discovery, normalizedSchemaScope);
-                connection.SelectedSchemaScope = normalizedSchemaScope;
+                HttpContext.Session.SetSchemaScopes(SelectedSchemas, AvailableSchemas);
+                SelectedSchemaScope = HttpContext.Session.GetConnection()?.SelectedSchemaScope;
+                connection.SelectedSchemaScope = SelectedSchemaScope;
+                ViewModel = ApplySchemaScopeFilter(discovery, SelectedSchemas);
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = AvailableSchemas,
+                    SelectedSchemas = SelectedSchemas,
+                    ControlId = "object-browser-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
             }
             else
             {
                 SelectedSchemaScope = null;
-                SchemaScopes = new SelectList(Array.Empty<SelectListItem>(), "Value", "Text");
+                SelectedSchemas = [];
+                AvailableSchemas = [];
+                SchemaSelection = null;
                 ViewModel = discovery;
                 connection.SelectedSchemaScope = null;
             }
@@ -119,7 +133,6 @@ public class IndexModel : PageModel
             IsAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
             SupportsObjectSchemas = DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
             ProviderDisplayName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
-            HttpContext.Session.SetConnection(connection);
             StatusMessage = null;
         }
         catch (DatabaseMetadataProviderException ex)
@@ -134,59 +147,14 @@ public class IndexModel : PageModel
         }
     }
 
-    private static IReadOnlyList<string> CollectSchemaScopes(SchemaBrowserViewModel model)
+    private static SchemaBrowserViewModel ApplySchemaScopeFilter(SchemaBrowserViewModel model, IReadOnlyCollection<string> selectedScopes)
     {
-        var scopes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var schema in model.Tables.Select(table => table.SchemaName)
-                     .Concat(model.Views.Select(item => item.SchemaName))
-                     .Concat(model.Functions.Select(item => item.SchemaName))
-                     .Concat(model.StoredProcedures.Select(item => item.SchemaName))
-                     .Concat(model.UserDefinedTypes.Select(item => item.SchemaName)))
-        {
-            if (!string.IsNullOrWhiteSpace(schema))
-            {
-                scopes.Add(schema);
-            }
-        }
-
-        return scopes.OrderBy(item => item, StringComparer.OrdinalIgnoreCase).ToArray();
-    }
-
-    private static string? NormalizeSelectedSchemaScope(string? selectedScope, IReadOnlyList<string> availableScopes)
-    {
-        if (string.IsNullOrWhiteSpace(selectedScope)
-            || string.Equals(selectedScope, AllSchemasOptionValue, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return availableScopes.FirstOrDefault(scope => string.Equals(scope, selectedScope, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static SelectList BuildSchemaScopeSelectList(IReadOnlyList<string> scopes, string? selectedScope)
-    {
-        var items = new List<SelectListItem>
-        {
-            new("All schemas", AllSchemasOptionValue)
-        };
-
-        items.AddRange(scopes.Select(scope => new SelectListItem(scope, scope)));
-        return new SelectList(items, "Value", "Text", selectedScope ?? AllSchemasOptionValue);
-    }
-
-    private static SchemaBrowserViewModel ApplySchemaScopeFilter(SchemaBrowserViewModel model, string? selectedScope)
-    {
-        if (string.IsNullOrWhiteSpace(selectedScope))
-        {
-            return model;
-        }
-
-        var tables = model.Tables.Where(item => string.Equals(item.SchemaName, selectedScope, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var views = model.Views.Where(item => string.Equals(item.SchemaName, selectedScope, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var functions = model.Functions.Where(item => string.Equals(item.SchemaName, selectedScope, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var storedProcedures = model.StoredProcedures.Where(item => string.Equals(item.SchemaName, selectedScope, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var userDefinedTypes = model.UserDefinedTypes.Where(item => string.Equals(item.SchemaName, selectedScope, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var selectedSchemaSet = new HashSet<string>(selectedScopes, StringComparer.OrdinalIgnoreCase);
+        var tables = model.Tables.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var views = model.Views.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var functions = model.Functions.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var storedProcedures = model.StoredProcedures.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var userDefinedTypes = model.UserDefinedTypes.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
 
         return new SchemaBrowserViewModel
         {

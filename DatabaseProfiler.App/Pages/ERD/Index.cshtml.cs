@@ -27,6 +27,14 @@ public class IndexModel : PageModel
     [BindProperty]
     public List<string> SelectedTableIds { get; set; } = [];
 
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
     [BindProperty]
     public bool IncludeExplicitFKs { get; set; } = true;
 
@@ -221,10 +229,40 @@ public class IndexModel : PageModel
 
         try
         {
-            AvailableTables = await _schemaDiscoveryService.DiscoverTablesAsync(
+            var discoveredTables = await _schemaDiscoveryService.DiscoverTablesAsync(
                 connection,
                 SelectedDatabaseName,
                 cancellationToken);
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    cancellationToken);
+                var selectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+                HttpContext.Session.SetSchemaScopes(selectedSchemas, availableSchemas);
+                SelectedSchemas = selectedSchemas;
+                var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+                AvailableTables = discoveredTables
+                    .Where(table => selectedSet.Contains(table.SchemaName))
+                    .ToArray();
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = availableSchemas,
+                    SelectedSchemas = selectedSchemas,
+                    ControlId = "erd-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
+            }
+            else
+            {
+                AvailableTables = discoveredTables;
+            }
         }
         catch (Exception ex)
         {
@@ -232,4 +270,5 @@ public class IndexModel : PageModel
             AvailableTables = [];
         }
     }
+
 }

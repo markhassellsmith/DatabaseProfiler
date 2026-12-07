@@ -4,6 +4,7 @@
     ViewData["Title"] = "Constraints";
 }
 
+
 <h1>Constraints</h1>
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
@@ -13,6 +14,14 @@
     </div>
 }
 
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+
 @if (Model.ViewModel != null)
 {
     var primaryKeyConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.PrimaryKey).ToList();
@@ -20,6 +29,20 @@
     var uniqueConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.Unique).ToList();
     var checkConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.Check).ToList();
     var notNullConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.NotNull).ToList();
+
+    <div class="row mb-3">
+        <div class="col-md-10">
+            <h5 class="mb-0">Summary</h5>
+        </div>
+        <div class="col-md-2 text-end">
+            <form method="post" asp-page-handler="Export" class="d-inline">
+                <input type="hidden" asp-for="SelectedDatabaseName" />
+                <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-file-earmark-excel"></i> Export to Excel
+                </button>
+            </form>
+        </div>
+    </div>
 
     <div class="row mb-3">
         <div class="col-md-12">
@@ -44,16 +67,6 @@
                         </div>
                         <div class="col-md-2">
                             <strong>Not Null:</strong> <span class="badge bg-secondary">@Model.ViewModel.NotNullCount</span>
-                        </div>
-                    </div>
-                    <div class="row mt-3">
-                        <div class="col-md-12">
-                            <form method="post" asp-page-handler="Export" class="d-inline">
-                                <input type="hidden" asp-for="SelectedDatabaseName" />
-                                <button type="submit" class="btn btn-success btn-sm">
-                                    <i class="bi bi-file-earmark-excel"></i> Export to Excel
-                                </button>
-                            </form>
                         </div>
                     </div>
                 </div>
@@ -82,7 +95,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerPrimaryKey">
-            <table class="table table-hover table-sm compact-table" id="primaryKeyTable">
+            <table class="table table-hover table-sm compact-table constraints-table" id="primaryKeyTable">
                 <thead>
                     <tr>
                         <th>Schema</th>
@@ -132,7 +145,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerForeignKey">
-            <table class="table table-hover table-sm compact-table" id="foreignKeyTable">
+            <table class="table table-hover table-sm compact-table constraints-table" id="foreignKeyTable">
                 <thead>
                     <tr>
                         <th>Schema</th>
@@ -215,7 +228,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerUnique">
-            <table class="table table-hover table-sm compact-table" id="uniqueTable">
+            <table class="table table-hover table-sm compact-table constraints-table" id="uniqueTable">
                 <thead>
                     <tr>
                         <th>Schema</th>
@@ -265,7 +278,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerCheck">
-            <table class="table table-hover table-sm compact-table" id="checkTable">
+            <table class="table table-hover table-sm compact-table constraints-table" id="checkTable">
                 <thead>
                     <tr>
                         <th>Schema</th>
@@ -326,7 +339,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerNotNull">
-            <table class="table table-hover table-sm compact-table" id="notNullTable">
+            <table class="table table-hover table-sm compact-table constraints-table" id="notNullTable">
                 <thead>
                     <tr>
                         <th>Schema</th>

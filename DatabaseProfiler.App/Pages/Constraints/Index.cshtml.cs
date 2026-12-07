@@ -22,6 +22,14 @@ public class IndexModel : PageModel
     [BindProperty(SupportsGet = true)]
     public string? SelectedDatabaseName { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string[] SelectedSchemas { get; set; } = [];
+
+    [BindProperty(SupportsGet = true)]
+    public bool SchemaSelectionSubmitted { get; set; }
+
+    public SchemaSelectionViewModel? SchemaSelection { get; private set; }
+
     public ConstraintBrowserViewModel? ViewModel { get; private set; }
 
     public string? StatusMessage { get; private set; }
@@ -107,10 +115,46 @@ public class IndexModel : PageModel
             return;
         }
 
-        // Load all constraints
         try
         {
-            ViewModel = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, cancellationToken);
+            var discovered = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, cancellationToken);
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    cancellationToken);
+                var selectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+
+                HttpContext.Session.SetSchemaScopes(selectedSchemas, availableSchemas);
+                SelectedSchemas = selectedSchemas;
+                var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+                ViewModel = new ConstraintBrowserViewModel
+                {
+                    ServerName = discovered.ServerName,
+                    DatabaseName = discovered.DatabaseName,
+                    Constraints = discovered.Constraints
+                        .Where(item => selectedSet.Contains(item.SchemaName))
+                        .ToArray()
+                };
+                SchemaSelection = new SchemaSelectionViewModel
+                {
+                    ProviderType = connection.ProviderType,
+                    AvailableSchemas = availableSchemas,
+                    SelectedSchemas = selectedSchemas,
+                    ControlId = "constraint-schema-selection",
+                    ApplyButtonText = "Apply schema filter"
+                };
+            }
+            else
+            {
+                ViewModel = discovered;
+            }
+
             StatusMessage = null;
         }
         catch (DatabaseMetadataProviderException ex)
@@ -124,5 +168,6 @@ public class IndexModel : PageModel
             StatusMessage = ex.Message;
         }
     }
+
 }
 
