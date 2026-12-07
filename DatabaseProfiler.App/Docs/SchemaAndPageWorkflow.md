@@ -120,6 +120,14 @@ The  schema control can have a postback button, if that's how you do it to refre
    - no schema selection control
    - no schema filter effect (null/no-op filter)
 7. Some report pages intentionally do not use schema filtering based on workflow simplicity and report intent.
+8. Provider-native SQL is mandatory:
+   - SQL Server discovery and reports must use SQL Server/T-SQL catalog syntax and functions.
+   - Oracle discovery and reports must use Oracle catalog views and PL/SQL/DBMS_METADATA behavior.
+   - PostgreSQL discovery and reports must use PostgreSQL information_schema/pg_catalog syntax.
+   - MySQL discovery and reports must use MySQL catalog syntax.
+   - DB2 discovery and reports must use DB2 catalog syntax.
+   - Microsoft Access discovery and exports must use Microsoft Access/OLE DB/DAO behavior.
+   - Provider-specific SQL must remain in that provider's implementation; it must not be shared as generic SQL for every provider.
 
 ---
 
@@ -213,6 +221,12 @@ The  schema control can have a postback button, if that's how you do it to refre
 - [x] Keep Reports/Constraints export output as all constraints
 
 ### Phase 6 - Validation Matrix
+- [ ] Provider-native SQL audit:
+  - [ ] Verify every SQL text is in the implementation for the matching provider
+  - [ ] Reject SQL Server-only functions from Oracle/PostgreSQL/MySQL/DB2/Access implementations
+  - [ ] Reject Oracle-only functions from SQL Server/PostgreSQL/MySQL/DB2/Access implementations
+  - [ ] Reject PostgreSQL/MySQL/DB2/Access-only APIs from other provider implementations
+  - [ ] Verify provider-specific catalog names, aggregate syntax, pagination, quoting, and data-type mappings
 - [ ] Provider coverage:
   - [ ] SQL Server
   - [ ] Oracle
