@@ -79,7 +79,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (!string.Equals(connection.SelectedDatabaseName, SelectedDatabaseName, StringComparison.OrdinalIgnoreCase))
         {
             HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);

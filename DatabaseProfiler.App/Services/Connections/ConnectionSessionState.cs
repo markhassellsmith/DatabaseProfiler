@@ -156,6 +156,27 @@ public static class ConnectionSessionState
         session.Remove(ActiveReportJobSessionKey);
     }
 
+    public static string? ResolveDatabaseName(this ISession session, string? postedDatabaseName)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        if (!string.IsNullOrWhiteSpace(postedDatabaseName))
+        {
+            return postedDatabaseName.Trim();
+        }
+
+        return session.GetConnection()?.SelectedDatabaseName;
+    }
+
+    public static string? ResolveDatabaseName(string? postedDatabaseName, string? sessionDatabaseName)
+    {
+        return !string.IsNullOrWhiteSpace(postedDatabaseName)
+            ? postedDatabaseName.Trim()
+            : string.IsNullOrWhiteSpace(sessionDatabaseName)
+                ? null
+                : sessionDatabaseName.Trim();
+    }
+
     public static void SetDatabaseSelection(this ISession session, string? selectedDatabaseName)
     {
         ArgumentNullException.ThrowIfNull(session);

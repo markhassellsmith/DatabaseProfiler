@@ -53,7 +53,7 @@ public class IndexModel : PageModel
             return BadRequest("Constraint export is not supported for this provider.");
         }
 
-        SelectedDatabaseName = ResolveDatabaseName(SelectedDatabaseName, connection.SelectedDatabaseName);
+        SelectedDatabaseName = ConnectionSessionState.ResolveDatabaseName(SelectedDatabaseName, connection.SelectedDatabaseName);
         if (string.IsNullOrWhiteSpace(SelectedDatabaseName))
         {
             return BadRequest("No database selected. Return to the Databases page and select a database.");
@@ -102,7 +102,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (connection.SelectedDatabaseName != SelectedDatabaseName)
         {
             HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);
@@ -169,13 +169,5 @@ public class IndexModel : PageModel
         }
     }
 
-    private static string? ResolveDatabaseName(string? postedDatabaseName, string? sessionDatabaseName)
-    {
-        return !string.IsNullOrWhiteSpace(postedDatabaseName)
-            ? postedDatabaseName.Trim()
-            : string.IsNullOrWhiteSpace(sessionDatabaseName)
-                ? null
-                : sessionDatabaseName.Trim();
-    }
 }
 

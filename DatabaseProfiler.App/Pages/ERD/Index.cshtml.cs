@@ -60,6 +60,7 @@ public class IndexModel : PageModel
 
     public async Task<IActionResult> OnPostExportAsync(CancellationToken cancellationToken)
     {
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         await LoadPageModelAsync(cancellationToken);
 
         if (!string.IsNullOrWhiteSpace(StatusMessage))
@@ -211,7 +212,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (connection.SelectedDatabaseName != SelectedDatabaseName)
         {
             HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);

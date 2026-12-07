@@ -70,7 +70,7 @@ public class IndexModel : PageModel
             return Page();
         }
 
-        var databaseName = SelectedDatabaseName ?? connection.SelectedDatabaseName;
+        var databaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (string.IsNullOrWhiteSpace(databaseName))
         {
             StatusMessage = "Select a database to continue.";
@@ -142,7 +142,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (connection.SelectedDatabaseName != SelectedDatabaseName)
         {
             HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);

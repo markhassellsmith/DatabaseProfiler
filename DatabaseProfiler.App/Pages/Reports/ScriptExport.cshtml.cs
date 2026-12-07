@@ -153,7 +153,7 @@ public class ScriptExportModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (connection.SelectedDatabaseName != SelectedDatabaseName)
         {
             HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);

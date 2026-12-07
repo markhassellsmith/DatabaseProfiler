@@ -113,7 +113,7 @@ public class IndexModel : PageModel
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (RequiresObjectSchema)
         {
             SelectedSchemaScope ??= connection.SelectedSchemaScope;

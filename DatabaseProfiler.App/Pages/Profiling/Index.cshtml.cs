@@ -79,7 +79,7 @@ public class IndexModel : PageModel
             return RedirectToPage("/Connections/Index");
         }
 
-        var databaseName = SelectedDatabaseName ?? connection.SelectedDatabaseName;
+        var databaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (string.IsNullOrWhiteSpace(databaseName))
         {
             return RedirectToPage("/Databases/Index");
@@ -110,7 +110,7 @@ public class IndexModel : PageModel
 
         var isOracleProvider = connection.ProviderType == DatabaseProviderType.Oracle;
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
         {
             SelectedSchemaScope ??= connection.SelectedSchemaScope;

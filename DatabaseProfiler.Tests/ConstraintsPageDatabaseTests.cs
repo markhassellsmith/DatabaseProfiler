@@ -1,5 +1,6 @@
-using System.Reflection;
-using DatabaseProfiler.App.Pages.Constraints;
+using DatabaseProfiler.App.Models;
+using DatabaseProfiler.App.Services.Connections;
+using DatabaseProfiler.Tests.TestDoubles;
 
 namespace DatabaseProfiler.Tests;
 
@@ -9,12 +10,7 @@ public sealed class ConstraintsPageDatabaseTests
     [TestMethod]
     public void ResolveDatabaseName_PrefersPostedDatabase()
     {
-        var resolver = typeof(IndexModel).GetMethod(
-            "ResolveDatabaseName",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.IsNotNull(resolver);
-
-        var result = resolver.Invoke(null, [" PostedDb ", "SessionDb"]);
+        var result = ConnectionSessionState.ResolveDatabaseName(" PostedDb ", "SessionDb");
 
         Assert.AreEqual("PostedDb", result);
     }
@@ -22,12 +18,10 @@ public sealed class ConstraintsPageDatabaseTests
     [TestMethod]
     public void ResolveDatabaseName_FallsBackToSessionDatabase()
     {
-        var resolver = typeof(IndexModel).GetMethod(
-            "ResolveDatabaseName",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.IsNotNull(resolver);
+        var session = new InMemorySession();
+        session.SetConnection(new ConnectionSessionModel { SelectedDatabaseName = "SessionDb" });
 
-        var result = resolver.Invoke(null, [null, " SessionDb "]);
+        var result = session.ResolveDatabaseName(" ");
 
         Assert.AreEqual("SessionDb", result);
     }
@@ -35,13 +29,6 @@ public sealed class ConstraintsPageDatabaseTests
     [TestMethod]
     public void ResolveDatabaseName_ReturnsNullWhenNeitherValueExists()
     {
-        var resolver = typeof(IndexModel).GetMethod(
-            "ResolveDatabaseName",
-            BindingFlags.NonPublic | BindingFlags.Static);
-        Assert.IsNotNull(resolver);
-
-        var result = resolver.Invoke(null, [null, null]);
-
-        Assert.IsNull(result);
+        Assert.IsNull(ConnectionSessionState.ResolveDatabaseName((string?)null, (string?)null));
     }
 }
