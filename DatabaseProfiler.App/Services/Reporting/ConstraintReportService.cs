@@ -323,29 +323,10 @@ public sealed class ConstraintReportService
 
     private static string CreateFileName(string serverName, string databaseName)
     {
-        var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-        var sanitizedServer = SanitizeFileName(serverName ?? "Database");
-        var sanitizedDatabase = SanitizeFileName(databaseName ?? "Database");
-
-        return $"{sanitizedServer}_{sanitizedDatabase}_Constraints_{timestamp}.xlsx";
-    }
-
-    private static string SanitizeFileName(string value)
-    {
-        var normalizedValue = string.IsNullOrWhiteSpace(value) ? "Database" : value;
-
-        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
-        {
-            normalizedValue = normalizedValue.Replace(invalidCharacter, '_');
-        }
-
-        normalizedValue = normalizedValue.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedValue))
-        {
-            return "Database";
-        }
-
-        return normalizedValue.Length <= 80 ? normalizedValue : normalizedValue[..80];
+        return ExcelExportFileName.Create(
+            serverName,
+            databaseName,
+            "Constraints");
     }
 
     private static string SanitizeCellText(string? value)

@@ -119,12 +119,7 @@ public class DatabaseModel : PageModel
 
         HttpContext.Session.ClearActiveReportJobId();
 
-        var connection = HttpContext.Session.GetConnection();
-        var fileName = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess
-            ? CreateAccessDownloadName(connection.SelectedDatabaseName ?? DatabaseName, "DatabaseReport")
-            : report.FileName;
-
-        return File(report.Content, report.ContentType, fileName);
+        return File(report.Content, report.ContentType, report.FileName);
     }
 
     private async Task LoadSelectionAsync()
@@ -173,28 +168,6 @@ public class DatabaseModel : PageModel
         }
 
         return HttpContext.Session.GetActiveReportJobId();
-    }
-
-    private static string CreateAccessDownloadName(string? databaseName, string reportKind)
-    {
-        var safeDatabaseName = string.IsNullOrWhiteSpace(databaseName) ? "Database" : databaseName.Trim();
-        foreach (var invalidCharacter in System.IO.Path.GetInvalidFileNameChars())
-        {
-            safeDatabaseName = safeDatabaseName.Replace(invalidCharacter, '_');
-        }
-
-        if (string.IsNullOrWhiteSpace(safeDatabaseName))
-        {
-            safeDatabaseName = "Database";
-        }
-
-        if (safeDatabaseName.Length > 80)
-        {
-            safeDatabaseName = safeDatabaseName[..80];
-        }
-
-        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        return $"{safeDatabaseName}_{reportKind}_{timestamp}.xlsx";
     }
 
     private async Task<IReadOnlyCollection<string>> GetAllTableValuesAsync(CancellationToken cancellationToken)

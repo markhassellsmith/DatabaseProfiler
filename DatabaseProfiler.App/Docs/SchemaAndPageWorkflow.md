@@ -120,7 +120,13 @@ The  schema control can have a postback button, if that's how you do it to refre
    - no schema selection control
    - no schema filter effect (null/no-op filter)
 7. Some report pages intentionally do not use schema filtering based on workflow simplicity and report intent.
-8. Provider-native SQL is mandatory:
+8. Every Excel export uses one shared file-name convention:
+   - `ServerOrHost_Database_ReportKind_YYYYMMDD_HHmmss.xlsx`
+   - SQL Server host/instance and host/port separators are normalized to hyphens.
+   - Microsoft Access uses the friendly file name as the source segment and omits the `.mdb`/`.accdb` extension.
+   - Report kinds use `DatabaseReport`, `TableReport`, `Relationships`, or `Constraints`.
+   - UTC timestamps use invariant `yyyyMMdd_HHmmss` formatting.
+9. Provider-native SQL is mandatory:
    - SQL Server discovery and reports must use SQL Server/T-SQL catalog syntax and functions.
    - Oracle discovery and reports must use Oracle catalog views and PL/SQL/DBMS_METADATA behavior.
    - PostgreSQL discovery and reports must use PostgreSQL information_schema/pg_catalog syntax.

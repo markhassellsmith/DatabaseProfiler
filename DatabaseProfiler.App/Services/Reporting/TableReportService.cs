@@ -859,19 +859,15 @@ public sealed class TableReportService
 
     private static string CreateFileName(TableReportModel report)
     {
-        var database = SanitizeFileName(report.DatabaseName ?? "Database");
-        var timestamp = report.GeneratedOnUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var reportKind = report.IncludeTableDetailSheets
             ? "TableReport"
             : "DatabaseReport";
 
-        if (IsAccessFilePath(report.ServerName))
-        {
-            return $"{database}_{reportKind}_{timestamp}.xlsx";
-        }
-
-        var server = SanitizeFileName(report.ServerName ?? "Server");
-        return $"{server}_{database}_{reportKind}_{timestamp}.xlsx";
+        return ExcelExportFileName.Create(
+            report.ServerName,
+            report.DatabaseName,
+            reportKind,
+            report.GeneratedOnUtc);
     }
 
     private static string CreateInternalLocation(string sheetName, string cellReference)
@@ -929,34 +925,6 @@ public sealed class TableReportService
         }
 
         return string.IsNullOrWhiteSpace(fileName) ? "Microsoft Access file" : fileName;
-    }
-
-    private static bool IsAccessFilePath(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var extension = Path.GetExtension(value.Trim().Trim('"'));
-        return extension.Equals(".accdb", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".mdb", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string SanitizeFileName(string value)
-    {
-        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
-        {
-            value = value.Replace(invalidCharacter, '_');
-        }
-
-        value = value.Trim();
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return "Report";
-        }
-
-        return value.Length <= 80 ? value : value[..80];
     }
 
     private static readonly HashSet<char> InvalidSheetNameCharacters = new([':', '\\', '/', '?', '*', '[', ']']);

@@ -290,16 +290,10 @@ public sealed class RelationshipReportService
 
     private static string CreateFileName(string serverName, string databaseName)
     {
-        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var safeDatabaseName = SanitizeFileName(databaseName);
-
-        if (IsAccessFilePath(serverName))
-        {
-            return $"{safeDatabaseName}_RelationshipReport_{timestamp}.xlsx";
-        }
-
-        var safeServerName = SanitizeFileName(serverName);
-        return $"{safeDatabaseName}_RelationshipReport_{timestamp}.xlsx";
+        return ExcelExportFileName.Create(
+            serverName,
+            databaseName,
+            "Relationships");
     }
 
     // Helper methods (matching TableReportService pattern)
@@ -388,36 +382,6 @@ public sealed class RelationshipReportService
         }
 
         return cell;
-    }
-
-    private static bool IsAccessFilePath(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var extension = Path.GetExtension(value.Trim().Trim('"'));
-        return extension.Equals(".accdb", StringComparison.OrdinalIgnoreCase)
-               || extension.Equals(".mdb", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string SanitizeFileName(string value)
-    {
-        var normalizedValue = string.IsNullOrWhiteSpace(value) ? "Database" : value;
-
-        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
-        {
-            normalizedValue = normalizedValue.Replace(invalidCharacter, '_');
-        }
-
-        normalizedValue = normalizedValue.Trim();
-        if (string.IsNullOrWhiteSpace(normalizedValue))
-        {
-            return "Database";
-        }
-
-        return normalizedValue.Length <= 80 ? normalizedValue : normalizedValue[..80];
     }
 
     private static string SanitizeCellText(string? value)
