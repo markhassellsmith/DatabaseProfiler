@@ -36,6 +36,9 @@
             var isOnReportsPage = currentPath.StartsWith("/Reports", StringComparison.OrdinalIgnoreCase);
             var hasServer = !string.IsNullOrWhiteSpace(connection?.ServerName);
             var hasDatabase = !string.IsNullOrWhiteSpace(connection?.SelectedDatabaseName);
+            var hasSchemaScope = hasDatabase
+                && (connection?.SchemaScopeIsInitialized == true
+                    || !DatabaseProviderCapabilities.SupportsObjectSchemas(connection?.ProviderType ?? DatabaseProviderType.SqlServer));
             var selectedObjectKind = connection?.SelectedObjectKind;
             var selectedObjectName = connection?.SelectedObjectName;
             var selectedObjectSchemaName = connection?.SelectedObjectSchemaName;
@@ -65,13 +68,13 @@
                 || supportsErd;
 
             var showDatabases = hasServer || hasDatabase || isOnDatabasesPage;
-            var showObjectBrowser = hasDatabase || isOnObjectBrowserPage;
-            var showRelationships = hasDatabase || isOnRelationshipsPage;
-            var showConstraints = hasDatabase || isOnConstraintsPage;
+            var showObjectBrowser = hasSchemaScope || isOnObjectBrowserPage;
+            var showRelationships = hasSchemaScope || isOnRelationshipsPage;
+            var showConstraints = hasSchemaScope || isOnConstraintsPage;
             var showColumnBrowser = isTableSelected || isOnColumnBrowserPage;
-            var showProfiling = hasDatabase || isOnProfilingPage;
+            var showProfiling = hasSchemaScope || isOnProfilingPage;
             var showScriptBrowser = isScriptObjectSelected || isOnScriptBrowserPage;
-            var showReports = hasServer && hasDatabase;
+            var showReports = hasServer && hasSchemaScope;
         }
         <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
             <div class="container">

@@ -85,6 +85,97 @@ public sealed class ConnectionSessionStateTests
     }
 
     [TestMethod]
+    public void SetSchemaScope_SingleValueUsesCanonicalEncoding()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScope("Sales,East");
+
+        var model = session.GetConnection();
+        Assert.IsNotNull(model);
+        Assert.AreEqual("Sales%2CEast", model.SelectedSchemaScope);
+    }
+
+    [TestMethod]
+    public void SetSchemaScopes_AndGetSchemaScopes_UsesCanonicalEncoding()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScopes(new[] { " sales,east ", "HR", "hr" });
+
+        var model = session.GetConnection();
+        Assert.IsNotNull(model);
+        Assert.AreEqual("HR,sales%2Ceast", model.SelectedSchemaScope);
+        Assert.IsTrue(model.SchemaScopeIsInitialized);
+
+        var decoded = session.GetSchemaScopes();
+        CollectionAssert.AreEqual(new[] { "HR", "sales,east" }, decoded.ToArray());
+    }
+
+    [TestMethod]
+    public void SetSchemaScopes_FullAvailableSetStoresAllSchemasSentinel()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScopes(
+            new[] { "Sales", "HR" },
+            new[] { "HR", "Sales" });
+
+        Assert.IsNull(session.GetConnection()?.SelectedSchemaScope);
+    }
+
+    [TestMethod]
+    public void SetSchemaScopes_EmptySelectionStoresNoneSentinel()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScopes([], new[] { "HR", "Sales" });
+
+        Assert.AreEqual(string.Empty, session.GetConnection()?.SelectedSchemaScope);
+    }
+
+    [TestMethod]
+    public void SetSchemaScope_NullStoresAllSchemasSentinel()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScope(null);
+
+        Assert.IsNull(session.GetConnection()?.SelectedSchemaScope);
+    }
+
+    [TestMethod]
+    public void SetSchemaScopes_SubsetStoresCanonicalSelection()
+    {
+        var session = new InMemorySession();
+
+        session.SetSchemaScopes(
+            new[] { "Sales" },
+            new[] { "HR", "Sales" });
+
+        Assert.AreEqual("Sales", session.GetConnection()?.SelectedSchemaScope);
+    }
+
+    [TestMethod]
+    public void SetDatabaseSelection_ClearsSchemaInitializationWhenDatabaseChanges()
+    {
+        var session = new InMemorySession();
+        session.SetConnection(new ConnectionSessionModel
+        {
+            SelectedDatabaseName = "OldDb",
+            SelectedSchemaScope = "HR",
+            SchemaScopeIsInitialized = true
+        });
+
+        session.SetDatabaseSelection("NewDb");
+
+        var model = session.GetConnection();
+        Assert.IsNotNull(model);
+        Assert.IsFalse(model.SchemaScopeIsInitialized);
+        Assert.IsNull(model.SelectedSchemaScope);
+    }
+
+    [TestMethod]
     public void SetColumnBrowserSort_AndSetProfilingSort_PersistSortSettings()
     {
         var session = new InMemorySession();

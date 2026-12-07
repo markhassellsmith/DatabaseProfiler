@@ -25,6 +25,8 @@ public sealed class ConnectionSessionModel
 
     public string? SelectedSchemaScope { get; set; }
 
+    public bool SchemaScopeIsInitialized { get; set; }
+
     public string? SelectedObjectKind { get; set; }
 
     public string? SelectedObjectSchemaName { get; set; }
@@ -162,6 +164,7 @@ public static class ConnectionSessionState
         if (!string.Equals(connection.SelectedDatabaseName, selectedDatabaseName, StringComparison.OrdinalIgnoreCase))
         {
             connection.SelectedSchemaScope = null;
+            connection.SchemaScopeIsInitialized = false;
         }
 
         connection.SelectedDatabaseName = selectedDatabaseName;
@@ -176,11 +179,59 @@ public static class ConnectionSessionState
     {
         ArgumentNullException.ThrowIfNull(session);
 
+        if (string.IsNullOrWhiteSpace(selectedSchemaScope))
+        {
+            var connection = session.GetConnection() ?? new ConnectionSessionModel();
+            connection.SelectedSchemaScope = null;
+            connection.SchemaScopeIsInitialized = true;
+            session.SetConnection(connection);
+            return;
+        }
+
+        session.SetSchemaScopes([selectedSchemaScope]);
+    }
+
+    public static void SetSchemaScopes(this ISession session, IEnumerable<string> selectedSchemaScopes)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(selectedSchemaScopes);
+
+        var selected = selectedSchemaScopes.ToArray();
         var connection = session.GetConnection() ?? new ConnectionSessionModel();
-        connection.SelectedSchemaScope = string.IsNullOrWhiteSpace(selectedSchemaScope)
-            ? null
-            : selectedSchemaScope.Trim();
+        connection.SelectedSchemaScope = selected.Length == 0
+            ? string.Empty
+            : SchemaScopeCodec.EncodeCanonical(selected);
+        connection.SchemaScopeIsInitialized = true;
         session.SetConnection(connection);
+    }
+
+    public static void SetSchemaScopes(
+        this ISession session,
+        IEnumerable<string> selectedSchemaScopes,
+        IEnumerable<string> availableSchemaScopes)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(selectedSchemaScopes);
+        ArgumentNullException.ThrowIfNull(availableSchemaScopes);
+
+        var selected = selectedSchemaScopes.ToArray();
+        var connection = session.GetConnection() ?? new ConnectionSessionModel();
+        var encodedSelection = SchemaScopeCodec.EncodeCanonical(selected);
+        connection.SelectedSchemaScope = selected.Length == 0
+            ? string.Empty
+            : SchemaScopeCodec.RepresentsAllSchemas(encodedSelection, availableSchemaScopes)
+                ? null
+                : encodedSelection;
+        connection.SchemaScopeIsInitialized = true;
+        session.SetConnection(connection);
+    }
+
+    public static IReadOnlyList<string> GetSchemaScopes(this ISession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var selectedScope = session.GetConnection()?.SelectedSchemaScope;
+        return SchemaScopeCodec.DecodeCsv(selectedScope);
     }
 
     public static void SetReportTableSelection(this ISession session, IEnumerable<string> selectedTableValues, bool includeTableProfileInfo = true)

@@ -31,6 +31,54 @@
     instance.show();
   };
 
+  const initializeSchemaSelections = () => {
+    document.querySelectorAll('[data-schema-selection]').forEach((selection) => {
+      if (!(selection instanceof HTMLElement)) {
+        return;
+      }
+
+      const checkboxes = Array.from(selection.querySelectorAll('[data-schema-checkbox]'))
+        .filter((checkbox) => checkbox instanceof HTMLInputElement);
+      const applyButton = selection.querySelector('[data-schema-apply]');
+      const emptyMessage = selection.querySelector('[data-schema-empty-message]');
+      const allowEmpty = selection.dataset.schemaAllowEmpty === 'true';
+
+      const updateSelectionState = () => {
+        const hasSelection = checkboxes.some((checkbox) => checkbox.checked);
+        const selectionIsValid = allowEmpty || hasSelection;
+
+        if (applyButton instanceof HTMLButtonElement) {
+          applyButton.disabled = !selectionIsValid;
+        }
+
+        if (emptyMessage instanceof HTMLElement) {
+          emptyMessage.hidden = selectionIsValid;
+        }
+      };
+
+      selection.querySelectorAll('[data-schema-select-all]').forEach((button) => {
+        button.addEventListener('click', () => {
+          checkboxes.forEach((checkbox) => {
+            checkbox.checked = true;
+          });
+          updateSelectionState();
+        });
+      });
+
+      selection.querySelectorAll('[data-schema-clear-all]').forEach((button) => {
+        button.addEventListener('click', () => {
+          checkboxes.forEach((checkbox) => {
+            checkbox.checked = false;
+          });
+          updateSelectionState();
+        });
+      });
+
+      checkboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelectionState));
+      updateSelectionState();
+    });
+  };
+
   document.addEventListener('DOMContentLoaded', () => {
     const syncProfilingTableScrollbars = () => {
       const topScrollbar = document.querySelector('.profiling-table-scrollbar');
@@ -78,6 +126,7 @@
       }
     });
 
+    initializeSchemaSelections();
     showSchemaPanel(window.location.hash);
     syncProfilingTableScrollbars();
   });

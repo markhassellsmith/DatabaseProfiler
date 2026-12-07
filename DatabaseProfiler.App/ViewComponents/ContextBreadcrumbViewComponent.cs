@@ -26,6 +26,7 @@ public class ContextBreadcrumbViewComponent : ViewComponent
             ServerLabel = providerType == DatabaseProviderType.MicrosoftAccess ? "File" : "Server",
             DatabaseName = connection?.SelectedDatabaseName,
             SupportsSchemaScopes = supportsSchemas,
+            UsesNoSchemaScope = providerType == DatabaseProviderType.MicrosoftAccess,
             SchemaName = supportsSchemas ? connection?.SelectedSchemaScope : null,
             ObjectKind = showObjectForPath ? connection?.SelectedObjectKind : null,
             ObjectSchemaName = showObjectForPath ? connection?.SelectedObjectSchemaName : null,
@@ -69,6 +70,7 @@ public class ContextBreadcrumbViewModel
     public string ServerLabel { get; set; } = "Server";
     public string? DatabaseName { get; set; }
     public bool SupportsSchemaScopes { get; set; }
+    public bool UsesNoSchemaScope { get; set; }
     public string? SchemaName { get; set; }
     public string? ObjectKind { get; set; }
     public string? ObjectSchemaName { get; set; }
@@ -77,10 +79,28 @@ public class ContextBreadcrumbViewModel
     public bool HasProvider => !string.IsNullOrWhiteSpace(ProviderName);
     public bool HasServer => !string.IsNullOrWhiteSpace(ServerName);
     public bool HasDatabase => !string.IsNullOrWhiteSpace(DatabaseName);
-    public bool HasSchema => SupportsSchemaScopes && HasDatabase;
+    public bool HasSchema => HasDatabase && (SupportsSchemaScopes || UsesNoSchemaScope);
     public bool HasObject => !string.IsNullOrWhiteSpace(ObjectName);
 
-    public string SchemaDisplayName => string.IsNullOrWhiteSpace(SchemaName) ? "All Schemas" : SchemaName;
+    public string SchemaDisplayName
+    {
+        get
+        {
+            if (UsesNoSchemaScope)
+            {
+                return "No Schemas";
+            }
+
+            if (SchemaName is null)
+            {
+                return "All Schemas";
+            }
+
+            return SchemaName.Length == 0
+                ? "No Schemas"
+                : SchemaScopeCodec.ToDisplayCsv(SchemaName);
+        }
+    }
 
     public string ObjectDisplayName
     {
@@ -92,7 +112,8 @@ public class ContextBreadcrumbViewModel
             if (string.IsNullOrWhiteSpace(ObjectSchemaName))
                 return ObjectName;
 
-            if (HasSchema && string.Equals(SchemaName, ObjectSchemaName, StringComparison.OrdinalIgnoreCase))
+            var selectedSchemas = SchemaScopeCodec.DecodeCsv(SchemaName);
+            if (HasSchema && selectedSchemas.Contains(ObjectSchemaName, StringComparer.OrdinalIgnoreCase))
                 return ObjectName;
 
             return $"{ObjectSchemaName}.{ObjectName}";

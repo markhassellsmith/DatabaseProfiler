@@ -57,6 +57,28 @@ public sealed class SchemaDiscoveryService
         return await provider.DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<string>> DiscoverSchemaScopesAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
+    {
+        var browser = await DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
+        return CollectSchemaScopes(browser);
+    }
+
+    public static IReadOnlyList<string> CollectSchemaScopes(SchemaBrowserViewModel browser)
+    {
+        return browser.Tables.Select(item => item.SchemaName)
+            .Concat(browser.Views.Select(item => item.SchemaName))
+            .Concat(browser.Functions.Select(item => item.SchemaName))
+            .Concat(browser.StoredProcedures.Select(item => item.SchemaName))
+            .Concat(browser.UserDefinedTypes.Select(item => item.SchemaName))
+            .Where(schema => !string.IsNullOrWhiteSpace(schema))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(schema => schema, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
     public async Task<SchemaBrowserViewModel> DiscoverColumnBrowserAsync(
         ConnectionSessionModel connection,
         string databaseName,
