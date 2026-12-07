@@ -143,7 +143,9 @@ public sealed class SqlServerMetadataProvider : IDatabaseMetadataProvider
         }
         catch (SqlException ex)
         {
-            throw new DatabaseMetadataProviderException("Constraint discovery failed.", ex);
+            throw new DatabaseMetadataProviderException(
+                $"Constraint discovery failed: {ex.Message} (SQL Server error {ex.Number}).",
+                ex);
         }
     }
 }

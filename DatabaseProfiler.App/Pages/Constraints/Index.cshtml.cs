@@ -53,10 +53,10 @@ public class IndexModel : PageModel
             return BadRequest("Constraint export is not supported for this provider.");
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        SelectedDatabaseName = ResolveDatabaseName(SelectedDatabaseName, connection.SelectedDatabaseName);
         if (string.IsNullOrWhiteSpace(SelectedDatabaseName))
         {
-            return BadRequest("No database selected.");
+            return BadRequest("No database selected. Return to the Databases page and select a database.");
         }
 
         try
@@ -169,5 +169,13 @@ public class IndexModel : PageModel
         }
     }
 
+    private static string? ResolveDatabaseName(string? postedDatabaseName, string? sessionDatabaseName)
+    {
+        return !string.IsNullOrWhiteSpace(postedDatabaseName)
+            ? postedDatabaseName.Trim()
+            : string.IsNullOrWhiteSpace(sessionDatabaseName)
+                ? null
+                : sessionDatabaseName.Trim();
+    }
 }
 
