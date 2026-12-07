@@ -321,7 +321,7 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
         await using var command = sqlConnection.CreateCommand();
         command.BindByName = true;
         command.CommandText = "SELECT DBMS_METADATA.GET_DDL(:ObjectType, :ObjectName, :SchemaName) FROM dual";
-        command.Parameters.Add(new OracleParameter("ObjectType", OracleDbType.Varchar2, objectType, ParameterDirection.Input));
+        command.Parameters.Add(new OracleParameter("ObjectType", OracleDbType.Varchar2, ResolveMetadataObjectType(objectType), ParameterDirection.Input));
         command.Parameters.Add(new OracleParameter("ObjectName", OracleDbType.Varchar2, objectName, ParameterDirection.Input));
         command.Parameters.Add(new OracleParameter("SchemaName", OracleDbType.Varchar2, objectSchemaName, ParameterDirection.Input));
 
@@ -341,6 +341,13 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
             // Object not found or insufficient privileges
             return null;
         }
+    }
+
+    private static string ResolveMetadataObjectType(string objectType)
+    {
+        return objectType.Equals("PACKAGE BODY", StringComparison.OrdinalIgnoreCase)
+            ? "PACKAGE_BODY"
+            : objectType;
     }
 
     private static IReadOnlyList<string> ResolveCandidateObjectTypes(string? objectKind)
