@@ -72,10 +72,10 @@
                     </small>
                 </div>
             </div>
-            <div class="d-flex gap-2 align-items-center flex-wrap" id="existingSavedConnectionActionsSection">
+            <div class="d-flex gap-2 align-items-center flex-wrap justify-content-center" id="existingSavedConnectionActionsSection">
                 <button type="submit" class="btn btn-outline-danger" asp-page-handler="DeleteSavedConnection" id="deleteSavedConnectionButton"
                         onclick="return confirm('Delete the selected saved connection? This cannot be undone.');">
-                    Delete selected
+                    Delete the selected connection
                 </button>
             </div>
             @if (!string.IsNullOrWhiteSpace(Model.SavedConnectionStatusMessage))

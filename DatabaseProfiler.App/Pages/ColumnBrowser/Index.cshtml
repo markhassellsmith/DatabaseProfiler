@@ -43,7 +43,7 @@
         <span class="text-muted small">Defaults, keys, and indexes are loaded from the selected database</span>
     </div>
     <div class="table-responsive">
-        <table class="table table-sm mb-0 align-middle">
+        <table class="table table-sm table-hover mb-0 align-middle column-browser-table">
             <thead>
                 <tr>
                     <th style="width: 30px;"></th>
@@ -95,10 +95,54 @@
                             Length @Model.GetSortIndicator("Length")
                         </a>
                     </th>
-                    <th>Nullable</th>
-                    <th>PK</th>
-                    <th>Indexed</th>
-                    <th>FK</th>
+                    <th>
+                        <a asp-page="/ColumnBrowser/Index"
+                           asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                           asp-route-SelectedTableSchemaName="@Model.SelectedTableSchemaName"
+                           asp-route-SelectedTableName="@Model.SelectedTableName"
+                           asp-route-SortColumn="Nullable"
+                           asp-route-SortDescending="@Model.GetNextSortDescending("Nullable")"
+                           class="schema-browser-sort-link">
+                            Nullable @Model.GetSortIndicator("Nullable")
+                        </a>
+                    </th>
+                    <th>
+                        <a asp-page="/ColumnBrowser/Index"
+                           asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                           asp-route-SelectedTableSchemaName="@Model.SelectedTableSchemaName"
+                           asp-route-SelectedTableName="@Model.SelectedTableName"
+                           asp-route-SortColumn="PK"
+                           asp-route-SortDescending="@Model.GetNextSortDescending("PK")"
+                           class="schema-browser-sort-link">
+                            PK @Model.GetSortIndicator("PK")
+                        </a>
+                    </th>
+                    <th>
+                        <a asp-page="/ColumnBrowser/Index"
+                           asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                           asp-route-SelectedTableSchemaName="@Model.SelectedTableSchemaName"
+                           asp-route-SelectedTableName="@Model.SelectedTableName"
+                           asp-route-SortColumn="Indexed"
+                           asp-route-SortDescending="@Model.GetNextSortDescending("Indexed")"
+                           class="schema-browser-sort-link">
+                            Indexed @Model.GetSortIndicator("Indexed")
+                        </a>
+                    </th>
+                    <th>
+                        <a asp-page="/ColumnBrowser/Index"
+                           asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                           asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                           asp-route-SelectedTableSchemaName="@Model.SelectedTableSchemaName"
+                           asp-route-SelectedTableName="@Model.SelectedTableName"
+                           asp-route-SortColumn="FK"
+                           asp-route-SortDescending="@Model.GetNextSortDescending("FK")"
+                           class="schema-browser-sort-link">
+                            FK @Model.GetSortIndicator("FK")
+                        </a>
+                    </th>
                 </tr>
             </thead>
             <tbody>

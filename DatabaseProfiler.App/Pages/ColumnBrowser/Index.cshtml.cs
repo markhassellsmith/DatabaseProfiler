@@ -48,7 +48,7 @@ public class IndexModel : PageModel
 
     private static readonly StringComparer SortComparer = StringComparer.OrdinalIgnoreCase;
 
-    private static readonly string[] SortableColumns = ["Ordinal", "Name", "DataType", "Length"];
+    private static readonly string[] SortableColumns = ["Ordinal", "Name", "DataType", "Length", "Nullable", "PK", "Indexed", "FK"];
 
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
@@ -234,6 +234,18 @@ public class IndexModel : PageModel
                     .ThenBy(column => column.LengthSortValue)
                     .ThenBy(column => column.Name, SortComparer)
                     .ToList(),
+            "nullable" => sortDescending
+                ? columns.OrderByDescending(column => column.IsNullable).ThenBy(column => column.Name, SortComparer).ToList()
+                : columns.OrderBy(column => column.IsNullable).ThenBy(column => column.Name, SortComparer).ToList(),
+            "pk" => sortDescending
+                ? columns.OrderByDescending(column => column.IsPrimaryKey).ThenBy(column => column.Name, SortComparer).ToList()
+                : columns.OrderBy(column => column.IsPrimaryKey).ThenBy(column => column.Name, SortComparer).ToList(),
+            "indexed" => sortDescending
+                ? columns.OrderByDescending(column => column.IsIndexed).ThenBy(column => column.Name, SortComparer).ToList()
+                : columns.OrderBy(column => column.IsIndexed).ThenBy(column => column.Name, SortComparer).ToList(),
+            "fk" => sortDescending
+                ? columns.OrderByDescending(column => column.IsForeignKey).ThenBy(column => column.Name, SortComparer).ToList()
+                : columns.OrderBy(column => column.IsForeignKey).ThenBy(column => column.Name, SortComparer).ToList(),
             _ => sortDescending
                 ? columns.OrderByDescending(column => column.Name, SortComparer).ThenBy(column => column.Ordinal).ToList()
                 : columns.OrderBy(column => column.Name, SortComparer).ThenBy(column => column.Ordinal).ToList()

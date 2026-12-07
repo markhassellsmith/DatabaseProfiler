@@ -8,6 +8,8 @@ namespace DatabaseProfiler.Tests;
 [TestClass]
 public sealed class ScriptExportSelectionTests
 {
+    private static readonly string[] TableCustomersSelection = ["Table|Customers"];
+
     [TestMethod]
     public void ParseSelectedObjectValues_HandlesSchemaLessAccessTableSelection()
     {
@@ -16,10 +18,10 @@ public sealed class ScriptExportSelectionTests
             BindingFlags.NonPublic | BindingFlags.Static);
         Assert.IsNotNull(parser);
 
-        var result = ((IEnumerable<object>)parser.Invoke(null, [new[] { "Table|Customers" }])!)
+        var result = ((IEnumerable<object>)parser.Invoke(null, [TableCustomersSelection])!)
             .ToArray();
 
-        Assert.AreEqual(1, result.Length);
+        Assert.HasCount(1, result);
 
         var kind = result[0].GetType().GetProperty("Kind")?.GetValue(result[0]) as string;
         var schemaName = result[0].GetType().GetProperty("SchemaName")?.GetValue(result[0]) as string;
