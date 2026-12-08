@@ -53,6 +53,8 @@ builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.TableRepor
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.RelationshipReportService>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.ConstraintReportService>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.ErdGenerationService>();
+builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.ErdDiagramGraphBuilder>();
+builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.IErdLayoutStore, DatabaseProfiler.App.Services.Reporting.ErdLayoutStore>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Scripting.ScriptExportService>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.TableReportJobStore>();
 builder.Services.AddSingleton<ITableReportJobQueue, TableReportJobQueue>();
