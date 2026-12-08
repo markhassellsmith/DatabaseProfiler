@@ -773,29 +773,36 @@ public sealed class TableReportService
     {
         var stylesPart = workbookPart.AddNewPart<WorkbookStylesPart>();
         var fonts = new Fonts();
-        fonts.Append(new Font());
-        fonts.Append(new Font(new Bold()));
-        fonts.Append(new Font(new Bold(), new Color { Rgb = "FFFFFFFF" }));
-        fonts.Append(new Font(new Bold(), new Underline(), new Color { Rgb = "FF0563C1" })); // Blue hyperlink style
+        fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 10 }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 11 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new Underline(), new Color { Rgb = ExcelStylePalette.HyperlinkBlue }));
         fonts.Count = 4U;
 
         var fills = new Fills();
         fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None }));
         fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FFD9D9D9" },
+            new ForegroundColor { Rgb = ExcelStylePalette.HeaderBlue },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FFF9FBFD" },
+            new ForegroundColor { Rgb = ExcelStylePalette.LightBand },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FF1F1F1F" },
+            new ForegroundColor { Rgb = ExcelStylePalette.DarkNavy },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Count = 5U;
 
         var borders = new Borders();
         borders.Append(new Border());
-        borders.Count = 1U;
+        borders.Append(new Border
+        {
+            LeftBorder = new LeftBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            RightBorder = new RightBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            TopBorder = new TopBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            BottomBorder = new BottomBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin }
+        });
+        borders.Count = 2U;
 
         var cellStyleFormats = new CellStyleFormats();
         cellStyleFormats.Append(new CellFormat());
@@ -804,9 +811,9 @@ public sealed class TableReportService
         var cellFormats = new CellFormats();
         cellFormats.Append(new CellFormat());
         cellFormats.Append(new CellFormat { FontId = 1U, ApplyFont = true });
-        cellFormats.Append(new CellFormat { FontId = 1U, FillId = 2U, BorderId = 0U, ApplyFont = true, ApplyFill = true });
-        cellFormats.Append(new CellFormat { FillId = 3U, BorderId = 0U, ApplyFill = true });
-        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 4U, BorderId = 0U, ApplyFont = true, ApplyFill = true });
+        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 2U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 0U, FillId = 3U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 4U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
         cellFormats.Append(new CellFormat
         {
             FontId = 1U,

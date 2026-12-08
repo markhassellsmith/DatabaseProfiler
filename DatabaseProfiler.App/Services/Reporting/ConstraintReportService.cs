@@ -14,9 +14,9 @@ public sealed class ConstraintReportService
 
     // Style indices
     private const uint TitleStyleIndex = 1;
-    private const uint HeaderStyleIndex = 1;
-    private const uint BoldTextStyleIndex = 2;
-    private const uint BandedRowStyleIndex = 3;
+    private const uint HeaderStyleIndex = 2;
+    private const uint BoldTextStyleIndex = 3;
+    private const uint BandedRowStyleIndex = 4;
 
     public TableReportExportResult GenerateExcelReport(
         ConstraintBrowserViewModel viewModel,
@@ -243,31 +243,44 @@ public sealed class ConstraintReportService
         stylesPart.Stylesheet = new Stylesheet();
 
         // Fonts
-        var fonts = new Fonts { Count = 3 };
-        fonts.Append(new Font()); // 0 - Default
-        fonts.Append(new Font(new Bold(), new FontSize { Val = 14 })); // 1 - Title
-        fonts.Append(new Font(new Bold())); // 2 - Bold
+        var fonts = new Fonts { Count = 4 };
+        fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 16 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 11 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
 
         // Fills
-        var fills = new Fills { Count = 3 };
-        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None })); // 0 - Default
-        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 })); // 1 - Gray
-        fills.Append(new Fill(new PatternFill // 2 - Light blue for banding
-        {
-            PatternType = PatternValues.Solid,
-            ForegroundColor = new ForegroundColor { Rgb = "FFE7F3FF" }
-        }));
+        var fills = new Fills { Count = 5 };
+        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None }));
+        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.HeaderBlue },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.DarkNavy },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.LightBand },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
 
         // Borders
-        var borders = new Borders { Count = 1 };
+        var borders = new Borders { Count = 2 };
         borders.Append(new Border());
+        borders.Append(new Border
+        {
+            LeftBorder = new LeftBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            RightBorder = new RightBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            TopBorder = new TopBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            BottomBorder = new BottomBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin }
+        });
 
         // Cell formats
-        var cellFormats = new CellFormats { Count = 4 };
-        cellFormats.Append(new CellFormat()); // 0 - Default
-        cellFormats.Append(new CellFormat { FontId = 1, ApplyFont = true }); // 1 - Title (bold, large)
-        cellFormats.Append(new CellFormat { FontId = 2, ApplyFont = true }); // 2 - Bold text
-        cellFormats.Append(new CellFormat { FillId = 2, ApplyFill = true }); // 3 - Banded row
+        var cellFormats = new CellFormats { Count = 5 };
+        cellFormats.Append(new CellFormat());
+        cellFormats.Append(new CellFormat { FontId = 1, FillId = 3, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true, ApplyAlignment = true, Alignment = new Alignment { Vertical = VerticalAlignmentValues.Center } });
+        cellFormats.Append(new CellFormat { FontId = 2, FillId = 2, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true, ApplyAlignment = true, Alignment = new Alignment { Vertical = VerticalAlignmentValues.Center, WrapText = true } });
+        cellFormats.Append(new CellFormat { FontId = 3, BorderId = 1, ApplyFont = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 0, FillId = 4, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
 
         stylesPart.Stylesheet.Fonts = fonts;
         stylesPart.Stylesheet.Fills = fills;
