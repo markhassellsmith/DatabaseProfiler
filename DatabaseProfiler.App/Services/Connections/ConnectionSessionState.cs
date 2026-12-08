@@ -37,6 +37,8 @@ public sealed class ConnectionSessionModel
 
     public string[] SelectedReportTableValues { get; set; } = Array.Empty<string>();
 
+    public Dictionary<string, string[]> SelectedTableValuesByDatabase { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public Dictionary<string, long> TableRowCountCache { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public bool IncludeTableProfileInfo { get; set; } = true;
@@ -267,6 +269,37 @@ public static class ConnectionSessionState
             .ToArray();
         connection.IncludeTableProfileInfo = includeTableProfileInfo;
         session.SetConnection(connection);
+    }
+
+    public static void SetSelectedTableValues(this ISession session, string? selectedDatabaseName, IEnumerable<string> selectedTableValues)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(selectedTableValues);
+
+        var connection = session.GetConnection() ?? new ConnectionSessionModel();
+        var databaseName = string.IsNullOrWhiteSpace(selectedDatabaseName) ? "" : selectedDatabaseName.Trim();
+        connection.SelectedTableValuesByDatabase ??= new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        connection.SelectedTableValuesByDatabase[databaseName] = selectedTableValues
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        session.SetConnection(connection);
+    }
+
+    public static IReadOnlyList<string> GetSelectedTableValues(this ISession session, string? selectedDatabaseName)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        var connection = session.GetConnection();
+        var databaseName = string.IsNullOrWhiteSpace(selectedDatabaseName) ? "" : selectedDatabaseName.Trim();
+        if (connection?.SelectedTableValuesByDatabase is null
+            || !connection.SelectedTableValuesByDatabase.TryGetValue(databaseName, out var values)
+            || values is null)
+        {
+            return Array.Empty<string>();
+        }
+
+        return values;
     }
 
     public static void SetTableSelection(this ISession session, string? selectedDatabaseName, string? selectedTableSchemaName, string? selectedTableName)

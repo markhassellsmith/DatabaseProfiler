@@ -7,18 +7,32 @@
     <section class="card card-sm mb-3 border-secondary"
              id="@controlId"
              data-schema-selection
+             data-schema-collapse-key="@controlId"
              data-schema-allow-empty="@Model.AllowEmptySelection.ToString().ToLowerInvariant()">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span>@Model.Title</span>
-            @if (!Model.IsReadOnly)
-            {
-                <span class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-select-all>Select all</button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-clear-all>Clear all</button>
-                </span>
-            }
+            <div>
+                <span>@Model.Title</span>
+                <span class="text-muted small ms-2" data-schema-selection-status>@Model.SelectedSchemas.Count of @Model.AvailableSchemas.Count selected</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                @if (!Model.IsReadOnly)
+                {
+                    <span class="d-flex gap-2" data-schema-selection-content>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-select-all>Select all</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-clear-all>Clear all</button>
+                    </span>
+                }
+                <button type="button"
+                        class="btn btn-outline-secondary btn-sm"
+                        data-schema-collapse-toggle
+                        aria-expanded="true"
+                        aria-label="Collapse or expand schema selection">
+                    <span data-schema-collapse-icon aria-hidden="true">▴</span>
+                    <span class="small text-muted" data-schema-collapse-label>Collapse</span>
+                </button>
+            </div>
         </div>
-        <div class="card-body">
+        <div class="card-body" data-schema-selection-content>
             <div class="row g-2">
                 @for (var index = 0; index < Model.AvailableSchemas.Count; index++)
                 {

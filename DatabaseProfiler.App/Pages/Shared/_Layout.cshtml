@@ -29,6 +29,7 @@
             var isOnDatabasesPage = currentPath.StartsWith("/Databases", StringComparison.OrdinalIgnoreCase);
             var isOnObjectBrowserPage = currentPath.StartsWith("/ObjectBrowser", StringComparison.OrdinalIgnoreCase);
             var isOnRelationshipsPage = currentPath.StartsWith("/Relationships", StringComparison.OrdinalIgnoreCase);
+            var isOnErdPage = currentPath.StartsWith("/ERD", StringComparison.OrdinalIgnoreCase);
             var isOnConstraintsPage = currentPath.StartsWith("/Constraints", StringComparison.OrdinalIgnoreCase);
             var isOnColumnBrowserPage = currentPath.StartsWith("/ColumnBrowser", StringComparison.OrdinalIgnoreCase);
             var isOnProfilingPage = currentPath.StartsWith("/Profiling", StringComparison.OrdinalIgnoreCase);
@@ -70,6 +71,7 @@
             var showDatabases = hasServer || hasDatabase || isOnDatabasesPage;
             var showObjectBrowser = hasSchemaScope || isOnObjectBrowserPage;
             var showRelationships = hasSchemaScope || isOnRelationshipsPage;
+            var showErd = hasSchemaScope || isOnErdPage;
             var showConstraints = hasSchemaScope || isOnConstraintsPage;
             var showColumnBrowser = isTableSelected || isOnColumnBrowserPage;
             var showProfiling = hasSchemaScope || isOnProfilingPage;
@@ -128,6 +130,24 @@
                                 {
                                     <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} relationship browsing is not available in this release yet.")">Relationships</span>
                                 }
+                            </li>
+                        }
+                        @if (showErd)
+                        {
+                            <li class="nav-item dropdown">
+                                <a class="nav-link text-dark dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">ERD</a>
+                                <ul class="dropdown-menu">
+                                    @if (supportsErd)
+                                    {
+                                        <li><a class="dropdown-item" asp-area="" asp-page="/ERD/Scripts">ERD Scripts</a></li>
+                                        <li><a class="dropdown-item" asp-area="" asp-page="/ERD/Index">ERD Diagram</a></li>
+                                    }
+                                    else
+                                    {
+                                        <li><span class="dropdown-item disabled" role="note" aria-disabled="true">ERD Scripts (unavailable)</span></li>
+                                        <li><span class="dropdown-item disabled" role="note" aria-disabled="true">ERD Diagram (unavailable)</span></li>
+                                    }
+                                </ul>
                             </li>
                         }
                         @if (showConstraints)
