@@ -455,7 +455,7 @@ public class IndexModel : PageModel
             AvailableTables,
             discoveredRelationships.Relationships,
             SelectedSchemas,
-            HttpContext.Session.GetTheme().ToString().ToLowerInvariant(),
+            HttpContext.GetTheme().ToString().ToLowerInvariant(),
             DateTimeOffset.UtcNow,
             columnsByTable);
 
@@ -518,7 +518,7 @@ public class IndexModel : PageModel
         var graph = _erdDiagramGraphBuilder.BuildEmptyGraph(
             SelectedDatabaseName ?? string.Empty,
             SelectedSchemas,
-            HttpContext.Session.GetTheme().ToString().ToLowerInvariant(),
+            HttpContext.GetTheme().ToString().ToLowerInvariant(),
             DateTimeOffset.UtcNow);
 
         DiagramPayloadJson = JsonSerializer.Serialize(graph, DiagramJsonOptions);

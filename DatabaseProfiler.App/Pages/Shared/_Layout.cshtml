@@ -235,24 +235,32 @@
                                 <form method="post" asp-page="/Theme/Index" class="theme-menu-form">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="ReturnUrl" value="@themeReturnUrl" />
-                                    <input type="hidden" name="Theme" value="Light" />
-                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.Light ? "active" : string.Empty)">Light</button>
-                                </form>
-                            </li>
-                            <li>
-                                <form method="post" asp-page="/Theme/Index" class="theme-menu-form">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="ReturnUrl" value="@themeReturnUrl" />
                                     <input type="hidden" name="Theme" value="Dark" />
-                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.Dark ? "active" : string.Empty)">Dark</button>
+                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.Dark ? "active" : string.Empty)">Dark · Slate</button>
                                 </form>
                             </li>
                             <li>
                                 <form method="post" asp-page="/Theme/Index" class="theme-menu-form">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="ReturnUrl" value="@themeReturnUrl" />
-                                    <input type="hidden" name="Theme" value="Ocean" />
-                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.Ocean ? "active" : string.Empty)">Ocean</button>
+                                    <input type="hidden" name="Theme" value="LightAdobe" />
+                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.LightAdobe ? "active" : string.Empty)">Light · Adobe</button>
+                                </form>
+                            </li>
+                            <li>
+                                <form method="post" asp-page="/Theme/Index" class="theme-menu-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="ReturnUrl" value="@themeReturnUrl" />
+                                    <input type="hidden" name="Theme" value="Light" />
+                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.Light ? "active" : string.Empty)">Light · Gray</button>
+                                </form>
+                            </li>
+                            <li>
+                                <form method="post" asp-page="/Theme/Index" class="theme-menu-form">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="ReturnUrl" value="@themeReturnUrl" />
+                                    <input type="hidden" name="Theme" value="LightColors" />
+                                    <button type="submit" class="dropdown-item @(currentTheme == AppTheme.LightColors ? "active" : string.Empty)">Light · Navy</button>
                                 </form>
                             </li>
                         </ul>

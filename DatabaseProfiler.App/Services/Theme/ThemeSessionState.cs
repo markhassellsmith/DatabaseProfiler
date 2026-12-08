@@ -6,7 +6,8 @@ public enum AppTheme
 {
     Light,
     Dark,
-    Ocean
+    LightColors = 3,
+    LightAdobe
 }
 
 public static class ThemeSessionState
@@ -14,12 +15,17 @@ public static class ThemeSessionState
     private const string SessionKey = "DatabaseProfiler.AppTheme";
     private const string CookieKey = "DatabaseProfiler.AppTheme";
 
+    public static bool TryParseTheme(string? value, out AppTheme theme)
+    {
+        return Enum.TryParse(value, ignoreCase: true, out theme) && Enum.IsDefined(theme);
+    }
+
     public static AppTheme GetTheme(this ISession session)
     {
         ArgumentNullException.ThrowIfNull(session);
 
         var value = session.GetString(SessionKey);
-        return Enum.TryParse(value, ignoreCase: true, out AppTheme theme)
+        return TryParseTheme(value, out var theme)
             ? theme
             : AppTheme.Light;
     }
@@ -36,7 +42,7 @@ public static class ThemeSessionState
         ArgumentNullException.ThrowIfNull(httpContext);
 
         if (httpContext.Request.Cookies.TryGetValue(CookieKey, out var value)
-            && Enum.TryParse(value, ignoreCase: true, out AppTheme theme))
+            && TryParseTheme(value, out var theme))
         {
             return theme;
         }

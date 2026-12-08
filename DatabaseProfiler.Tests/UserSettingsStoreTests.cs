@@ -14,7 +14,10 @@ namespace DatabaseProfiler.Tests;
 public sealed class UserSettingsStoreTests
 {
     [TestMethod]
-    public void SaveAndLoad_RoundTripsPersistedSettings()
+    [DataRow("Light")]
+    [DataRow("LightColors")]
+    [DataRow("LightAdobe")]
+    public void SaveAndLoad_RoundTripsPersistedSettings(string theme)
     {
         var tempDirectory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDirectory);
@@ -44,7 +47,7 @@ public sealed class UserSettingsStoreTests
 
             store.Save("anon:test", new UserSettingsModel
             {
-                Theme = "Ocean",
+                Theme = theme,
                 SynchronousExportTimeoutMinutes = 25,
                 TableReportRunningTimeoutMinutes = 45,
                 MaxArtifactMegabytes = 512,
@@ -55,7 +58,7 @@ public sealed class UserSettingsStoreTests
 
             var loaded = store.Load("anon:test");
 
-            Assert.AreEqual("Ocean", loaded.Theme);
+            Assert.AreEqual(theme, loaded.Theme);
             Assert.AreEqual(25, loaded.SynchronousExportTimeoutMinutes);
             Assert.AreEqual(45, loaded.TableReportRunningTimeoutMinutes);
             Assert.AreEqual(512, loaded.MaxArtifactMegabytes);
@@ -97,6 +100,7 @@ public sealed class UserSettingsStoreTests
 
             store.Save("anon:test", new UserSettingsModel
             {
+                Theme = "Ocean",
                 SynchronousExportTimeoutMinutes = 500,
                 TableReportRunningTimeoutMinutes = 1,
                 MaxArtifactMegabytes = 1,
@@ -106,6 +110,7 @@ public sealed class UserSettingsStoreTests
 
             var loaded = store.Load("anon:test");
 
+            Assert.AreEqual("Light", loaded.Theme);
             Assert.AreEqual(120, loaded.SynchronousExportTimeoutMinutes);
             Assert.AreEqual(5, loaded.TableReportRunningTimeoutMinutes);
             Assert.AreEqual(16, loaded.MaxArtifactMegabytes);

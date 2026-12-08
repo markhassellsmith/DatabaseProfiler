@@ -126,7 +126,7 @@ public sealed class UserSettingsStore : IUserSettingsStore
         settings.CompletedJobRetentionDays = Math.Clamp(settings.CompletedJobRetentionDays, 1, 365);
         settings.FailedJobRetentionDays = Math.Clamp(settings.FailedJobRetentionDays, 1, 90);
 
-        if (!Enum.TryParse<AppTheme>(settings.Theme, ignoreCase: true, out _))
+        if (!ThemeSessionState.TryParseTheme(settings.Theme, out _))
         {
             settings.Theme = "Light";
         }

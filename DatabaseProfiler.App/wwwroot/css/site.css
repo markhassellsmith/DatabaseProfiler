@@ -45,19 +45,27 @@ html {
     --dp-erd-focus-outline: var(--dp-accent);
 }
 
-html[data-dp-theme="dark"] {
-    --dp-page-bg: #111827;
-    --dp-page-fg: #e5e7eb;
-    --dp-surface-bg: #1f2937;
-    --dp-surface-fg: #e5e7eb;
-    --dp-surface-secondary: #2b3647;
-    --dp-surface-secondary-hover: #37475d;
-    --dp-surface-secondary-border: #4b5d74;
-    --dp-navbar-bg: #0f172a;
-    --dp-navbar-border: #334155;
-    --dp-accent: #60a5fa;
-    --dp-accent-contrast: #0f172a;
-    --dp-profiler-required-sp-color: #60a5fa;
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) {
+    --dp-color-base: #00008b;
+    --dp-color-soft-strength: 12%;
+    --dp-color-medium-strength: 26%;
+    --dp-color-strong-strength: 100%;
+    --dp-color-soft: color-mix(in srgb, var(--dp-color-base) var(--dp-color-soft-strength), white);
+    --dp-color-medium: color-mix(in srgb, var(--dp-color-base) var(--dp-color-medium-strength), white);
+    --dp-color-strong: color-mix(in srgb, var(--dp-color-base) var(--dp-color-strong-strength), white);
+
+    --dp-page-bg: #f5f5f5;
+    --dp-page-fg: #18243b;
+    --dp-surface-bg: var(--dp-color-soft);
+    --dp-surface-fg: #18243b;
+    --dp-surface-secondary: var(--dp-color-medium);
+    --dp-surface-secondary-hover: color-mix(in srgb, var(--dp-color-base) calc(var(--dp-color-medium-strength) + 10%), white);
+    --dp-surface-secondary-border: color-mix(in srgb, var(--dp-color-base) calc(var(--dp-color-medium-strength) + 22%), white);
+    --dp-navbar-bg: var(--dp-color-strong);
+    --dp-navbar-border: var(--dp-color-strong);
+    --dp-accent: color-mix(in srgb, var(--dp-color-base) 80%, black);
+    --dp-accent-contrast: #ffffff;
+    --dp-profiler-required-sp-color: var(--dp-accent);
 
     --dp-erd-canvas-bg: var(--dp-page-bg);
     --dp-erd-line-explicit: var(--dp-page-fg);
@@ -72,19 +80,31 @@ html[data-dp-theme="dark"] {
     --dp-erd-focus-outline: var(--dp-accent);
 }
 
-html[data-dp-theme="ocean"] {
-    --dp-page-bg: #eef8f7;
-    --dp-page-fg: #163a3d;
-    --dp-surface-bg: #f9fcfc;
-    --dp-surface-fg: #163a3d;
-    --dp-surface-secondary: #d9f0ef;
-    --dp-surface-secondary-hover: #c9e8e5;
-    --dp-surface-secondary-border: #a8d4d0;
-    --dp-navbar-bg: #dff4f2;
-    --dp-navbar-border: #a8d4d0;
-    --dp-accent: #0f766e;
-    --dp-accent-contrast: #f8fffe;
-    --dp-profiler-required-sp-color: #0f766e;
+html[data-dp-theme="light"] {
+    --dp-color-base: #505050;
+    --dp-page-fg: #252525;
+    --dp-surface-fg: #252525;
+}
+
+html[data-dp-theme="lightadobe"] {
+    --dp-color-base: #704e43;
+    --dp-page-fg: #30231f;
+    --dp-surface-fg: #30231f;
+}
+
+html[data-dp-theme="dark"] {
+    --dp-page-bg: #111827;
+    --dp-page-fg: #e5e7eb;
+    --dp-surface-bg: #1f2937;
+    --dp-surface-fg: #e5e7eb;
+    --dp-surface-secondary: #2b3647;
+    --dp-surface-secondary-hover: #37475d;
+    --dp-surface-secondary-border: #4b5d74;
+    --dp-navbar-bg: #0f172a;
+    --dp-navbar-border: #334155;
+    --dp-accent: #60a5fa;
+    --dp-accent-contrast: #0f172a;
+    --dp-profiler-required-sp-color: #60a5fa;
 
     --dp-erd-canvas-bg: var(--dp-page-bg);
     --dp-erd-line-explicit: var(--dp-page-fg);
@@ -214,6 +234,26 @@ body {
     color: var(--dp-accent-contrast);
 }
 
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .btn-primary:hover,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .btn-primary:focus-visible,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .btn-primary:active {
+    background-color: color-mix(in srgb, var(--dp-color-base) 65%, black);
+    border-color: color-mix(in srgb, var(--dp-color-base) 65%, black);
+    color: #ffffff;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .bg-primary {
+    background-color: var(--dp-accent) !important;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) a:not(.btn):not(.nav-link):not(.dropdown-item):not(.navbar-brand) {
+    color: var(--dp-accent);
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) a:not(.btn):not(.nav-link):not(.dropdown-item):not(.navbar-brand):hover {
+    color: color-mix(in srgb, var(--dp-color-base) 65%, black);
+}
+
 .btn-outline-secondary {
     color: var(--dp-surface-fg);
     border-color: var(--dp-surface-secondary-border);
@@ -229,6 +269,36 @@ body {
 .nav-link,
 .text-dark {
     color: var(--dp-page-fg) !important;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-brand,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-nav > .nav-item > .nav-link {
+    color: #ffffff !important;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-nav > .nav-item > .nav-link:hover,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-nav > .nav-item > .nav-link:focus {
+    text-decoration: underline;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-nav > .nav-item > .nav-link.disabled {
+    color: #ffffff !important;
+    opacity: 0.75;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-toggler,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .theme-menu-button {
+    color: #ffffff;
+    border-color: #ffffff;
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .navbar-toggler-icon {
+    filter: invert(1);
+}
+
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .theme-menu-button:hover,
+:is(html[data-dp-theme="light"], html[data-dp-theme="lightcolors"], html[data-dp-theme="lightadobe"]) .theme-menu-button:focus {
+    color: var(--dp-page-fg);
 }
 
 .theme-menu-button {

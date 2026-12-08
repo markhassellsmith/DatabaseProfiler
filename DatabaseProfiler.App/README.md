@@ -19,7 +19,7 @@ Database Profiler provides a streamlined workflow for exploring SQL Server datab
 - 📝 **Script Export** - Generate production-ready `CREATE TABLE` scripts
 - 🗺️ **ERD Generation** - Export Entity-Relationship Diagrams in SQL DDL and Mermaid formats
 - 📈 **Excel Reporting** - Comprehensive table and relationship reports with hyperlinked navigation
-- 🎨 **Theme Support** - Light, dark, and ocean color themes
+- 🎨 **Theme Support** - Dark · Slate, Light · Adobe, Light · Gray, and Light · Navy themes
 - ⚡ **V3 Optimized Stored Procedure** - 30-40% faster profiling with the included `usp_ProfileTable_v3_OPTIMIZED` stored procedure
 
 ## Workflow

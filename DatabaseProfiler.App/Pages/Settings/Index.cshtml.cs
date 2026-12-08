@@ -25,6 +25,7 @@ public class IndexModel : PageModel
     {
         var scopeId = GetOrCreateUserScopeId();
         Settings = _settingsStore.Load(scopeId);
+        Settings.Theme = HttpContext.GetTheme().ToString();
         ApplyTableProfileSessionDefault(Settings.IncludeTableProfileInfoByDefault);
     }
 
@@ -33,7 +34,7 @@ public class IndexModel : PageModel
         var scopeId = GetOrCreateUserScopeId();
         _settingsStore.Save(scopeId, Settings);
 
-        if (Enum.TryParse<AppTheme>(Settings.Theme, ignoreCase: true, out var theme))
+        if (ThemeSessionState.TryParseTheme(Settings.Theme, out var theme))
         {
             HttpContext.SetTheme(theme);
         }
