@@ -57,6 +57,7 @@ builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.TableRepor
 builder.Services.AddSingleton<ITableReportJobQueue, TableReportJobQueue>();
 builder.Services.AddHostedService<TableReportBackgroundService>();
 builder.Services.Configure<TableReportJobStoreOptions>(builder.Configuration.GetSection("TableReports:Retention"));
+builder.Services.Configure<ExportRobustnessOptions>(builder.Configuration.GetSection("TableReports:Exports"));
 builder.Services.Configure<HostOptions>(options =>
 {
     options.ShutdownTimeout = TimeSpan.FromMinutes(10);

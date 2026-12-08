@@ -28,6 +28,8 @@ public sealed class RelationshipReportService
         var bytes = CreateWorkbook(viewModel, serverName, databaseName);
         var fileName = CreateFileName(serverName, databaseName);
 
+        ExportArtifactValidator.Validate(bytes, ContentType, fileName, ContentType);
+        ExportArtifactValidator.ValidateXlsx(bytes);
         return new TableReportExportResult(bytes, ContentType, fileName);
     }
 

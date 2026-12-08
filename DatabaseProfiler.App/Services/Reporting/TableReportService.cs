@@ -44,6 +44,8 @@ public sealed class TableReportService
         var bytes = CreateWorkbook(report);
         var fileName = CreateFileName(report);
 
+        ExportArtifactValidator.Validate(bytes, ContentType, fileName, ContentType);
+        ExportArtifactValidator.ValidateXlsx(bytes);
         return new TableReportExportResult(bytes, ContentType, fileName);
     }
 

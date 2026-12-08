@@ -81,6 +81,7 @@ public class IndexModel : PageModel
             return Page();
         }
 
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
         try
         {
             var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");
@@ -89,10 +90,10 @@ public class IndexModel : PageModel
             switch (ExportFormat)
             {
                 case "SqlDdl":
-                    return await GenerateSqlDdlFile(connection, baseFileName, cancellationToken);
+                    return await GenerateSqlDdlFile(connection, baseFileName, exportTimeout.Token);
 
                 case "Mermaid":
-                    return await GenerateMermaidFile(connection, baseFileName, cancellationToken);
+                    return await GenerateMermaidFile(connection, baseFileName, exportTimeout.Token);
 
                 case "Both":
                 default:
@@ -105,7 +106,7 @@ public class IndexModel : PageModel
                         SelectedTableIds,
                         IncludeExplicitFKs,
                         IncludeSuggestedRelationships,
-                        cancellationToken);
+                        exportTimeout.Token);
 
                     var mermaidContent = await _erdGenerationService.GenerateMermaidDiagram(
                         connection,
@@ -113,7 +114,7 @@ public class IndexModel : PageModel
                         SelectedTableIds,
                         IncludeExplicitFKs,
                         IncludeSuggestedRelationships,
-                        cancellationToken);
+                        exportTimeout.Token);
 
                     // Store both in session temporarily for sequential download
                     HttpContext.Session.SetString("ERD_SQL_Content", sqlContent);
@@ -124,6 +125,11 @@ public class IndexModel : PageModel
                     StatusMessage = $"✅ ERD files generated successfully! Tables: {SelectedTableIds.Count}. Use the download buttons below.";
                     return Page();
             }
+        }
+        catch (OperationCanceledException) when (exportTimeout.IsCancellationRequested)
+        {
+            StatusMessage = "ERD generation timed out or was canceled.";
+            return Page();
         }
         catch (Exception ex)
         {
@@ -139,10 +145,15 @@ public class IndexModel : PageModel
 
         if (string.IsNullOrWhiteSpace(content))
         {
-            return NotFound();
+            return NotFound("The generated SQL DDL export is empty.");
         }
 
         var bytes = Encoding.UTF8.GetBytes(content);
+        if (bytes.Length == 0)
+        {
+            return NotFound("The generated SQL DDL export is empty.");
+        }
+
         return File(bytes, "text/plain", fileName);
     }
 
@@ -153,10 +164,15 @@ public class IndexModel : PageModel
 
         if (string.IsNullOrWhiteSpace(content))
         {
-            return NotFound();
+            return NotFound("The generated Mermaid export is empty.");
         }
 
         var bytes = Encoding.UTF8.GetBytes(content);
+        if (bytes.Length == 0)
+        {
+            return NotFound("The generated Mermaid export is empty.");
+        }
+
         return File(bytes, "text/markdown", fileName);
     }
 

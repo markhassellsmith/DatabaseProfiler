@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseProfiler.App.Services.Reporting;
 
@@ -11,12 +12,19 @@ public interface ITableReportJobQueue
 
 public sealed class TableReportJobQueue : ITableReportJobQueue
 {
-    private readonly Channel<TableReportJobRequest> _queue = Channel.CreateUnbounded<TableReportJobRequest>(new UnboundedChannelOptions
+    private readonly Channel<TableReportJobRequest> _queue;
+
+    public TableReportJobQueue(IOptions<ExportRobustnessOptions> options)
     {
-        SingleReader = true,
-        SingleWriter = false,
-        AllowSynchronousContinuations = false
-    });
+        var capacity = Math.Max(1, options.Value.MaxQueuedTableReports);
+        _queue = Channel.CreateBounded<TableReportJobRequest>(new BoundedChannelOptions(capacity)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            AllowSynchronousContinuations = false,
+            FullMode = BoundedChannelFullMode.Wait
+        });
+    }
 
     public ValueTask QueueAsync(TableReportJobRequest request, CancellationToken cancellationToken)
     {

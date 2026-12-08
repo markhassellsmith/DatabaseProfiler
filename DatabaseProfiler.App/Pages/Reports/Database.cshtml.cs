@@ -81,7 +81,17 @@ public class DatabaseModel : PageModel
         var jobId = _jobStore.CreateJob(estimatedDurationSeconds, connection, DatabaseName!, selectedValues, includeTableDetailSheets);
         HttpContext.Session.SetActiveReportJobId(jobId);
 
-        await _jobQueue.QueueAsync(new TableReportJobRequest(jobId, connection, DatabaseName!, selectedValues, estimatedDurationSeconds, includeTableProfileInfo, includeTableDetailSheets), CancellationToken.None);
+        using var queueTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(5));
+        try
+        {
+            await _jobQueue.QueueAsync(new TableReportJobRequest(jobId, connection, DatabaseName!, selectedValues, estimatedDurationSeconds, includeTableProfileInfo, includeTableDetailSheets), queueTimeout.Token);
+        }
+        catch (OperationCanceledException) when (queueTimeout.IsCancellationRequested)
+        {
+            _jobStore.Fail(jobId, "Report queue submission timed out or was canceled.");
+            StatusMessage = "The report queue is busy. Please try again in a moment.";
+            return Page();
+        }
         return RedirectToPage(new { jobId });
     }
 

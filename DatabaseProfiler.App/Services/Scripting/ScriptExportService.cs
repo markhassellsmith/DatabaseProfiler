@@ -5,6 +5,7 @@ using DatabaseProfiler.App.Models.Reporting;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
 using DatabaseProfiler.App.Services.Discovery.Providers;
+using DatabaseProfiler.App.Services.Reporting;
 
 namespace DatabaseProfiler.App.Services.Scripting;
 
@@ -100,10 +101,12 @@ public sealed class ScriptExportService
         }
 
         var bytes = CreateZipArchive(connection.ProviderType, connection.ServerName, databaseName, exportItems);
+        ExportArtifactValidator.ValidateZip(bytes);
         var safeDatabaseName = SanitizePathSegment(databaseName);
         var fileName = connection.ProviderType == DatabaseProviderType.MicrosoftAccess
             ? $"{safeDatabaseName}_ScriptExport_{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip"
             : $"DatabaseProfiler_ScriptExport_{DateTime.UtcNow:yyyyMMdd_HHmmss}.zip";
+        ExportArtifactValidator.Validate(bytes, "application/zip", fileName, "application/zip");
         return new ScriptExportResult(bytes, "application/zip", fileName);
     }
 

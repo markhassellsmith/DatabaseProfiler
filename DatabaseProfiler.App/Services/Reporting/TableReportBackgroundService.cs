@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Models.Reporting;
 using DatabaseProfiler.App.Services.Connections;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseProfiler.App.Services.Reporting;
 
@@ -9,15 +10,18 @@ public sealed class TableReportBackgroundService : BackgroundService
     private readonly ITableReportJobQueue _jobQueue;
     private readonly TableReportJobStore _jobStore;
     private readonly TableReportService _tableReportService;
+    private readonly ExportRobustnessOptions _exportOptions;
 
     public TableReportBackgroundService(
         ITableReportJobQueue jobQueue,
         TableReportJobStore jobStore,
-        TableReportService tableReportService)
+        TableReportService tableReportService,
+        IOptions<ExportRobustnessOptions> exportOptions)
     {
         _jobQueue = jobQueue;
         _jobStore = jobStore;
         _tableReportService = tableReportService;
+        _exportOptions = exportOptions.Value;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -60,15 +64,27 @@ public sealed class TableReportBackgroundService : BackgroundService
                 UpdatedOnUtc = DateTimeOffset.UtcNow
             });
 
-            var report = await _tableReportService.GenerateExcelReportAsync(
-                request.Connection,
-                request.DatabaseName,
-                request.SelectedValues,
-                request.JobId,
-                progress,
-                request.IncludeTableProfileInfo,
-                request.IncludeTableDetailSheets,
-                cancellationToken);
+            using var executionTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            executionTimeout.CancelAfter(_exportOptions.TableReportRunningTimeout);
+
+            TableReportExportResult report;
+            try
+            {
+                report = await _tableReportService.GenerateExcelReportAsync(
+                    request.Connection,
+                    request.DatabaseName,
+                    request.SelectedValues,
+                    request.JobId,
+                    progress,
+                    request.IncludeTableProfileInfo,
+                    request.IncludeTableDetailSheets,
+                    executionTimeout.Token);
+            }
+            catch (OperationCanceledException) when (executionTimeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                _jobStore.Fail(request.JobId, $"Report generation timed out after {_exportOptions.TableReportRunningTimeout.TotalMinutes:0} minutes.");
+                return;
+            }
 
             _jobStore.Complete(request.JobId, report);
         }

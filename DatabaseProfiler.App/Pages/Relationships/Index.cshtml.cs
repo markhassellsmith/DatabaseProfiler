@@ -79,9 +79,10 @@ public class IndexModel : PageModel
 
         // Discover relationships
         RelationshipBrowserViewModel viewModel;
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
         try
         {
-            viewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, databaseName, cancellationToken);
+            viewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, databaseName, exportTimeout.Token);
         }
         catch (DatabaseMetadataProviderException ex)
         {
@@ -91,6 +92,11 @@ public class IndexModel : PageModel
         catch (InvalidOperationException ex)
         {
             StatusMessage = ex.Message;
+            return Page();
+        }
+        catch (OperationCanceledException) when (exportTimeout.IsCancellationRequested)
+        {
+            StatusMessage = "Relationship export timed out or was canceled.";
             return Page();
         }
 

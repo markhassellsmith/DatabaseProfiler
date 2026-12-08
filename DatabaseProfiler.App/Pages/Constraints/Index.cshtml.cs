@@ -59,9 +59,10 @@ public class IndexModel : PageModel
             return BadRequest("No database selected. Return to the Databases page and select a database.");
         }
 
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
         try
         {
-            var constraints = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, cancellationToken);
+            var constraints = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, exportTimeout.Token);
             if (constraints?.Constraints == null || constraints.Constraints.Count == 0)
             {
                 return BadRequest("No constraints to export.");
@@ -77,6 +78,10 @@ public class IndexModel : PageModel
         catch (InvalidOperationException ex)
         {
             return BadRequest($"Operation error: {ex.Message}");
+        }
+        catch (OperationCanceledException) when (exportTimeout.IsCancellationRequested)
+        {
+            return StatusCode(499, "Constraint export timed out or was canceled.");
         }
         catch (Exception ex)
         {

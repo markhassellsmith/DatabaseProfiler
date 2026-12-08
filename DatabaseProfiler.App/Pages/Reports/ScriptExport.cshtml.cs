@@ -3,6 +3,7 @@ using DatabaseProfiler.App.Models.Reporting;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery;
 using DatabaseProfiler.App.Services.Discovery.Providers;
+using DatabaseProfiler.App.Services.Reporting;
 using DatabaseProfiler.App.Services.Scripting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -95,13 +96,14 @@ public class ScriptExportModel : PageModel
             return ExportError(StatusMessage);
         }
 
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
         try
         {
             var export = await _scriptExportService.GenerateZipAsync(
                 connection,
                 DatabaseName,
                 SelectedObjectValues,
-                cancellationToken);
+                exportTimeout.Token);
 
             return File(export.Content, export.ContentType, export.FileName);
         }
