@@ -5,6 +5,7 @@ using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseProfiler.App.Pages.Constraints;
 
@@ -12,11 +13,13 @@ public class IndexModel : PageModel
 {
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
     private readonly ConstraintReportService _reportService;
+    private readonly ExportRobustnessOptions _exportOptions;
 
-    public IndexModel(SchemaDiscoveryService schemaDiscoveryService, ConstraintReportService reportService)
+    public IndexModel(SchemaDiscoveryService schemaDiscoveryService, ConstraintReportService reportService, IOptions<ExportRobustnessOptions> exportOptions)
     {
         _schemaDiscoveryService = schemaDiscoveryService;
         _reportService = reportService;
+        _exportOptions = exportOptions.Value;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -59,7 +62,7 @@ public class IndexModel : PageModel
             return BadRequest("No database selected. Return to the Databases page and select a database.");
         }
 
-        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, _exportOptions.SynchronousExportTimeout);
         try
         {
             var constraints = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, exportTimeout.Token);

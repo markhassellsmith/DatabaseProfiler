@@ -1,0 +1,99 @@
+@page
+@model DatabaseProfiler.App.Pages.Settings.IndexModel
+@{
+    ViewData["Title"] = "Settings";
+}
+
+<h1>Settings</h1>
+
+@if (Request.Query.ContainsKey("saved"))
+{
+    <div class="alert alert-success" role="status">Settings saved.</div>
+}
+
+<form method="post">
+    <div class="row g-3">
+        <div class="col-lg-3">
+            <div class="list-group" role="tablist">
+                <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" data-bs-target="#settings-appearance">Appearance</button>
+                <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-exports">Export Performance</button>
+                <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-retention">Report Retention</button>
+                <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-reporting">Table Reports</button>
+            </div>
+        </div>
+
+        <div class="col-lg-9">
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="settings-appearance" role="tabpanel">
+                    <div class="card shadow-sm">
+                        <div class="card-header">Appearance</div>
+                        <div class="card-body">
+                            <label asp-for="Settings.Theme" class="form-label">Application theme</label>
+                            <select asp-for="Settings.Theme" class="form-select">
+                                <option value="Light">Light</option>
+                                <option value="Dark">Dark</option>
+                                <option value="Ocean">Ocean</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="settings-exports" role="tabpanel">
+                    <div class="card shadow-sm">
+                        <div class="card-header">Export Performance</div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label asp-for="Settings.SynchronousExportTimeoutMinutes" class="form-label">Synchronous export timeout (minutes)</label>
+                                <input asp-for="Settings.SynchronousExportTimeoutMinutes" type="number" min="1" max="120" class="form-control" />
+                                <div class="form-text">Applies to Relationship, Constraints, ERD, and Script Export operations.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Settings.TableReportRunningTimeoutMinutes" class="form-label">Table report running timeout (minutes)</label>
+                                <input asp-for="Settings.TableReportRunningTimeoutMinutes" type="number" min="5" max="480" class="form-control" />
+                                <div class="form-text">Maximum time allowed for a queued table/database report.</div>
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Settings.MaxArtifactMegabytes" class="form-label">Maximum export artifact size (MB)</label>
+                                <input asp-for="Settings.MaxArtifactMegabytes" type="number" min="16" max="2048" class="form-control" />
+                                <div class="form-text">Exports exceeding this limit are rejected instead of saved or downloaded.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="settings-retention" role="tabpanel">
+                    <div class="card shadow-sm">
+                        <div class="card-header">Report Retention</div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label asp-for="Settings.CompletedJobRetentionDays" class="form-label">Completed report retention (days)</label>
+                                <input asp-for="Settings.CompletedJobRetentionDays" type="number" min="1" max="365" class="form-control" />
+                            </div>
+                            <div class="mb-3">
+                                <label asp-for="Settings.FailedJobRetentionDays" class="form-label">Failed report retention (days)</label>
+                                <input asp-for="Settings.FailedJobRetentionDays" type="number" min="1" max="90" class="form-control" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="settings-reporting" role="tabpanel">
+                    <div class="card shadow-sm">
+                        <div class="card-header">Table Reports</div>
+                        <div class="card-body">
+                            <div class="form-check">
+                                <input asp-for="Settings.IncludeTableProfileInfoByDefault" class="form-check-input" />
+                                <label asp-for="Settings.IncludeTableProfileInfoByDefault" class="form-check-label">Include table/profile detail by default</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between mt-3">
+                <button type="submit" asp-page-handler="RestoreDefaults" class="btn btn-outline-danger">Restore defaults</button>
+                <button type="submit" asp-page-handler="Save" class="btn btn-primary">Save settings</button>
+            </div>
+        </div>
+    </div>
+</form>

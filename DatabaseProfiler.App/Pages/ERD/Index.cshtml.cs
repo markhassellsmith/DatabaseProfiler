@@ -4,6 +4,7 @@ using DatabaseProfiler.App.Services.Discovery;
 using DatabaseProfiler.App.Services.Reporting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 using System.Text;
 
 namespace DatabaseProfiler.App.Pages.ERD;
@@ -12,13 +13,16 @@ public class IndexModel : PageModel
 {
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
     private readonly ErdGenerationService _erdGenerationService;
+    private readonly ExportRobustnessOptions _exportOptions;
 
     public IndexModel(
         SchemaDiscoveryService schemaDiscoveryService,
-        ErdGenerationService erdGenerationService)
+        ErdGenerationService erdGenerationService,
+        IOptions<ExportRobustnessOptions> exportOptions)
     {
         _schemaDiscoveryService = schemaDiscoveryService ?? throw new ArgumentNullException(nameof(schemaDiscoveryService));
         _erdGenerationService = erdGenerationService ?? throw new ArgumentNullException(nameof(erdGenerationService));
+        _exportOptions = exportOptions.Value;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -81,7 +85,7 @@ public class IndexModel : PageModel
             return Page();
         }
 
-        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, _exportOptions.SynchronousExportTimeout);
         try
         {
             var timestamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmss");

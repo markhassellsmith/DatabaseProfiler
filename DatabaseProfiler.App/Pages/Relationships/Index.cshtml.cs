@@ -5,6 +5,7 @@ using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseProfiler.App.Pages.Relationships;
 
@@ -12,13 +13,16 @@ public class IndexModel : PageModel
 {
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
     private readonly RelationshipReportService _relationshipReportService;
+    private readonly ExportRobustnessOptions _exportOptions;
 
     public IndexModel(
         SchemaDiscoveryService schemaDiscoveryService,
-        RelationshipReportService relationshipReportService)
+        RelationshipReportService relationshipReportService,
+        IOptions<ExportRobustnessOptions> exportOptions)
     {
         _schemaDiscoveryService = schemaDiscoveryService;
         _relationshipReportService = relationshipReportService;
+        _exportOptions = exportOptions.Value;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -79,7 +83,7 @@ public class IndexModel : PageModel
 
         // Discover relationships
         RelationshipBrowserViewModel viewModel;
-        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, _exportOptions.SynchronousExportTimeout);
         try
         {
             viewModel = await _schemaDiscoveryService.DiscoverRelationshipsAsync(connection, databaseName, exportTimeout.Token);

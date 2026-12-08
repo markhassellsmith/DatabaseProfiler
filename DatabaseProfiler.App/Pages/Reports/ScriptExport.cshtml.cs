@@ -7,6 +7,7 @@ using DatabaseProfiler.App.Services.Reporting;
 using DatabaseProfiler.App.Services.Scripting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Options;
 
 namespace DatabaseProfiler.App.Pages.Reports;
 
@@ -14,11 +15,13 @@ public class ScriptExportModel : PageModel
 {
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
     private readonly ScriptExportService _scriptExportService;
+    private readonly ExportRobustnessOptions _exportOptions;
 
-    public ScriptExportModel(SchemaDiscoveryService schemaDiscoveryService, ScriptExportService scriptExportService)
+    public ScriptExportModel(SchemaDiscoveryService schemaDiscoveryService, ScriptExportService scriptExportService, IOptions<ExportRobustnessOptions> exportOptions)
     {
         _schemaDiscoveryService = schemaDiscoveryService;
         _scriptExportService = scriptExportService;
+        _exportOptions = exportOptions.Value;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -96,7 +99,7 @@ public class ScriptExportModel : PageModel
             return ExportError(StatusMessage);
         }
 
-        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(10));
+        using var exportTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, _exportOptions.SynchronousExportTimeout);
         try
         {
             var export = await _scriptExportService.GenerateZipAsync(

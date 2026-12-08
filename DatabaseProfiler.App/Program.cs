@@ -1,6 +1,7 @@
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
+using DatabaseProfiler.App.Services.Settings;
 using DatabaseProfiler.App.Services.Scripting;
 using Microsoft.AspNetCore.DataProtection;
 
@@ -58,6 +59,7 @@ builder.Services.AddSingleton<ITableReportJobQueue, TableReportJobQueue>();
 builder.Services.AddHostedService<TableReportBackgroundService>();
 builder.Services.Configure<TableReportJobStoreOptions>(builder.Configuration.GetSection("TableReports:Retention"));
 builder.Services.Configure<ExportRobustnessOptions>(builder.Configuration.GetSection("TableReports:Exports"));
+builder.Services.AddSingleton<IUserSettingsStore, UserSettingsStore>();
 builder.Services.Configure<HostOptions>(options =>
 {
     options.ShutdownTimeout = TimeSpan.FromMinutes(10);
