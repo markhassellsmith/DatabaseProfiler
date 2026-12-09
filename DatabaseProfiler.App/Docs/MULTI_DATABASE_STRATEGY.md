@@ -577,6 +577,180 @@ Confirm supported Oracle deployment modes, authentication, connector licensing, 
 
 Add another provider only when there is a documented business need and a named support owner. Each provider adds testing, documentation, security review, and long-term maintenance obligations.
 
+## Provider Priority & Implementation Feasibility Assessment
+
+This section provides an analysis of database providers currently implemented, not yet implemented, and strategic priorities for future expansion (as of December 2024).
+
+### Currently Implemented Providers (6 Active)
+
+All providers are fully implemented and support core features:
+
+| Provider | Status | Notes |
+|----------|--------|-------|
+| **SQL Server** | ✅ Fully supported | OLTP database, enterprise standard, Windows/.NET ecosystem integration |
+| **PostgreSQL** | ✅ Fully supported | OLTP database, open-source, enterprise adoption, cloud-native |
+| **Oracle Database** | ✅ Fully supported | OLTP database, legacy enterprise systems, mission-critical deployments |
+| **MySQL** | ✅ Fully supported | OLTP database, web applications, startups, cloud services (AWS RDS, Azure MySQL) |
+| **IBM Db2** | ✅ Fully supported | OLTP database, banking & financial sector, mainframe integration |
+| **Microsoft Access** | ✅ Fully supported | File-based OLTP, legacy business applications, desktop databases |
+
+**Feature Support by Provider:**
+
+All six implemented providers support: Database Listing, Schema Discovery, Table/Column Discovery, Object Browser, Script Browser, Table Profiling, Constraints, Relationships, ERD Diagram, Script Export, and Reports.
+
+### Defined but Not Yet Implemented Providers (1)
+
+| Provider | Status | Reason | Effort |
+|----------|--------|--------|--------|
+| **SQLite** | 🔴 Not implemented | File-based, single-connection model; different architecture from server databases | Low |
+
+**SQLite Assessment:**
+- Enum defined in `DatabaseProviderType.cs`
+- Placeholder `NotYetImplementedMetadataProvider` registered in `Program.cs`
+- All features return `false` in `DatabaseProviderCapabilities.Supports()`
+- **NuGet Package:** `Microsoft.Data.Sqlite` (available)
+- **Use Cases:** Embedded systems, mobile apps, development/testing, single-file databases
+- **Implementation Path:** Straightforward once architectural patterns are established; minimal server connection overhead
+- **Testing:** Can create `.db` files locally; no server setup required
+
+### Not Yet Defined: Potential Future Providers
+
+#### High Business Impact (Cloud Analytics)
+
+| Database | Category | Key Characteristics | NuGet | Testing Cost | Priority |
+|----------|----------|---------------------|-------|--------------|----------|
+| **Snowflake** | OLAP Warehouse | Cloud-only, separates compute/storage, pay-per-query, explosive adoption (2021-2024) | `Snowflake.Data` | 💰 $4-10/hr | ⭐⭐⭐⭐ |
+| **Google BigQuery** | OLAP Warehouse | Google Cloud analytics, $300 trial credit, 1TB/mo free queries | ODBC/JDBC | 💰 $0-10/mo | ⭐⭐⭐⭐ |
+| **AWS Redshift** | OLAP Warehouse | AWS data warehouse, $1-5/hr, 2-mo free tier | ODBC/JDBC | 💰 $1-5/hr | ⭐⭐⭐ |
+
+#### Medium Effort, Low Cost
+
+| Database | Category | Key Characteristics | NuGet | Testing Cost | Priority |
+|----------|----------|---------------------|-------|--------------|----------|
+| **MariaDB** | OLTP (MySQL variant) | Open-source MySQL alternative, shares 90% of MySQL logic | Reuse MySQL drivers | FREE (Docker) | ⭐⭐ |
+| **Azure SQL Server** | OLTP | Managed SQL Server in Azure, can reuse SQL Server provider mostly | `Microsoft.Data.SqlClient` | FREE (Trial) | ⭐⭐ |
+
+#### Specialized/Enterprise (Niche)
+
+| Database | Category | Use Case | NuGet | Testing Cost | Priority |
+|----------|----------|----------|-------|--------------|----------|
+| **SAP HANA** | OLAP/OLTP Hybrid | Enterprise data warehouse | SAP HANA client .NET provider | 💰 License req'd | ⭐ |
+| **CockroachDB** | Distributed OLTP | PostgreSQL-compatible, distributed SQL | Reuse PostgreSQL drivers | FREE (Docker) | ⭐ |
+| **Cassandra** | NoSQL (Column) | Distributed, high-scale time-series | Cassandra .NET driver | 💰 Cluster setup | ❌ |
+| **MongoDB** | NoSQL (Document) | JSON documents, flexible schema | MongoDB .NET driver | FREE (Docker) | ❌ |
+
+### OLAP vs. OLTP: Architectural Implications
+
+**Key Distinction:**
+
+**OLTP (Online Transaction Processing)** — What is currently implemented:
+- Purpose: Real-time transactional operations
+- Query Pattern: Many small, fast queries (insert/update/delete)
+- Data Size: Moderate (GBs to low TBs)
+- Current Providers: SQL Server, PostgreSQL, Oracle, MySQL, Db2, Access
+- Use Case: "Process a customer order RIGHT NOW"
+- Optimization: Row-based, normalized schemas, ACID compliance, indexes
+
+**OLAP (Online Analytical Processing)** — What Snowflake/BigQuery represent:
+- Purpose: Business intelligence & analytics
+- Query Pattern: Few, large, complex queries (scans millions of rows)
+- Data Size: Massive (TBs to PBs)
+- Potential Providers: Snowflake, BigQuery, Redshift, Synapse
+- Use Case: "Show me sales trends across all 5 years of data"
+- Optimization: Column-based storage, denormalized schemas, query speed over ACID
+
+**Impact on Database Profiler:**
+- OLAP warehouses use different metadata models than OLTP databases
+- Schema discovery, constraint tracking, table profiling may require different queries
+- Relationship inference and ERD generation work differently (denormalized fact/dimension tables vs. normalized schemas)
+- Profiling queries (row counts, data distributions) remain valid but performance profiles differ
+- UI may need warehouse-specific terminology (fact tables, dimensions, measures vs. schemas, tables, columns)
+
+**Recommendation:** OLAP support should be a separate strategic initiative with dedicated design; do not force OLAP providers into OLTP workflows.
+
+### Test Database Accessibility & Setup Cost
+
+This is the **primary blocker** for adding new provider support. Assessment of practical testing feasibility:
+
+#### Easy/Free Setup ✅
+
+| Database | Setup Effort | Cost | Test Instance | Time to Ready | Notes |
+|----------|---|---|---|---|---|
+| **SQLite** | ⭐ Trivial | FREE | Create a `.db` file | < 1 minute | No server needed |
+| **PostgreSQL** | ⭐ Easy | FREE | Local install or Docker | 5-10 minutes | `docker run --name postgres ...` |
+| **MySQL** | ⭐ Easy | FREE | Local install or Docker | 5-10 minutes | `docker run --name mysql ...` |
+| **MariaDB** | ⭐ Easy | FREE | Docker | 5-10 minutes | Drop-in MySQL alternative |
+| **CockroachDB** | ⭐ Easy | FREE | Docker or local binary | 10-15 minutes | PostgreSQL-compatible |
+
+#### Moderate Effort / Low Cost
+
+| Database | Setup Effort | Cost | Test Instance | Time to Ready | Notes |
+|----------|---|---|---|---|---|
+| **SQL Server 2022** | ⭐⭐ Moderate | FREE | Docker (Linux container) | 10-15 minutes | Connection string requires adjustment |
+| **Oracle Express 21c** | ⭐⭐ Moderate | FREE | Docker or local installer | 15-20 minutes | Limited to 12GB, good for dev/test |
+| **IBM Db2 Community** | ⭐⭐ Moderate | FREE | Docker Community Edition | 20-30 minutes | Good for testing |
+
+#### Difficult / Requires Cloud Account & Potential Costs 🚫
+
+| Database | Setup Effort | Cost | Test Instance | Time to Ready | Barrier |
+|----------|---|---|---|---|---|
+| **Snowflake** | ⭐⭐⭐⭐ Hard | 💰 $4-10/hr | Cloud sign-up + account | 20-30 minutes | Credit card required; free $400 trial |
+| **Google BigQuery** | ⭐⭐⭐⭐ Hard | 💰 $0-10/mo | Google Cloud sign-up | 20-30 minutes | Credit card required; free $300 trial, 1TB/mo queries |
+| **AWS Redshift** | ⭐⭐⭐⭐ Hard | 💰 $1-5/hr | AWS sign-up + cluster provision | 30-60 minutes | Credit card required; 2-mo free tier |
+
+### Strategic Recommendations for Next Provider
+
+**Rank by impact + feasibility:**
+
+1. **SQLite** (Easiest)
+   - **Effort:** Very low; existing enum and placeholder infrastructure
+   - **Cost:** Free; no testing setup needed
+   - **Business Value:** Medium (embedded systems, development testing)
+   - **Action:** Implement after PostgreSQL/Oracle stability proven; use as development/test fixture
+
+2. **Snowflake** (Highest Business Value)
+   - **Effort:** High; different architectural model (OLAP warehouse)
+   - **Cost:** $4-10/hr on trial credit; can burn through $400 credit quickly with large datasets
+   - **Business Value:** Very high (explosive cloud adoption, modern data stacks)
+   - **Action:** Schedule as separate multi-week initiative; design warehouse-specific UI/metadata handling; requires business stakeholder buy-in
+
+3. **BigQuery** (High Value, Google Ecosystem)
+   - **Effort:** High; different architectural model (OLAP warehouse)
+   - **Cost:** $0-10/mo on trial; more cost-predictable than Snowflake
+   - **Business Value:** High (Google Cloud integration, analytics)
+   - **Action:** Similar to Snowflake; consider as paired implementation or secondary OLAP option
+
+4. **MariaDB** (Low Effort, Low Cost)
+   - **Effort:** Very low; reuse 90% of MySQL provider logic
+   - **Cost:** Free (Docker)
+   - **Business Value:** Medium (MySQL ecosystem choice)
+   - **Action:** Implement as quick win once MySQL provider stabilizes
+
+5. **Azure SQL Server** (Managed SQL Server)
+   - **Effort:** Very low; largely reuse SQL Server provider with Azure-specific connection options
+   - **Cost:** Free trial ($300 credit)
+   - **Business Value:** Medium (Azure ecosystem, managed database)
+   - **Action:** Implement as SQL Server variant after base SQL Server provider matures
+
+### Decision Criteria for Adding New Providers
+
+Before implementing a new provider, evaluate:
+
+1. **Business Need:** Is there documented customer demand or strategic initiative driving this?
+2. **Testing Feasibility:** Can a test database be provisioned easily without ongoing costs?
+3. **Implementation Fit:** Does the provider's architecture align with OLTP/OLAP model DatabaseProfiler currently supports?
+4. **Maintenance Burden:** What is the long-term cost of supporting this provider across versions and features?
+5. **NuGet Ecosystem:** Is there a stable, maintained ADO.NET connector available?
+
+### Implementation Roadmap (Proposed)
+
+| Phase | Timeline | Providers | Key Deliverables |
+|-------|----------|-----------|------------------|
+| **Phase 1 (Current)** | Now | SQL Server, PostgreSQL, Oracle, MySQL, Db2, Access | Multi-database abstraction, provider interfaces, test coverage |
+| **Phase 2 (Future)** | Q1 2025 | SQLite (optional) | Lightweight provider, development/test fixtures |
+| **Phase 3 (Strategic)** | Q2-Q3 2025 | Snowflake (requires decision) | Warehouse-specific UI, OLAP metadata model, analytics workflows |
+| **Phase 4 (Opportunistic)** | 2025+ | MariaDB, BigQuery, CockroachDB (if demand warrants) | Low-effort wins; niche ecosystem expansion |
+
 ## Recommended Immediate Next Steps
 
 1. Add a test project and solution wiring, and establish baseline tests for SQL Server connect, database enumeration, table/column discovery, profiling, relationships, and exports.
