@@ -250,6 +250,125 @@
         let dragOffsetX = 0;
         let dragOffsetY = 0;
         let printObjectBounds = [];
+        let contextMenu = null;
+        let contextMenuAnnotationKey = null;
+        let currentDiagramDimensions = { width: 0, height: 0 };
+        const expansionBuffer = 150;
+        const dragExpansionBuffer = 300;
+
+        const createContextMenu = () => {
+            const menu = document.createElement('div');
+            menu.className = 'erd-context-menu hidden';
+            menu.innerHTML = `
+                <div class="erd-context-menu-item" data-action="edit">✏️ Edit</div>
+                <div class="erd-context-menu-item dangerous" data-action="delete">🗑️ Delete</div>
+            `;
+            document.body.appendChild(menu);
+            return menu;
+        };
+
+        const showContextMenu = (menu, x, y, annotationKey) => {
+            if (!menu || !(menu instanceof HTMLElement)) {
+                return;
+            }
+
+            contextMenuAnnotationKey = annotationKey;
+            menu.style.left = `${x}px`;
+            menu.style.top = `${y}px`;
+            menu.classList.remove('hidden');
+        };
+
+        const hideContextMenu = (menu) => {
+            if (menu && menu instanceof HTMLElement) {
+                menu.classList.add('hidden');
+            }
+            contextMenuAnnotationKey = null;
+        };
+
+        const updateAnnotationVisualPosition = (annotationKey, x, y) => {
+            const annotationGroup = svg.querySelector(`g.erd-annotation[data-annotation-key="${annotationKey}"]`);
+            if (!(annotationGroup instanceof SVGGElement)) {
+                return;
+            }
+
+            const annotation = getAnnotationByKey(annotationKey);
+            if (!annotation) {
+                return;
+            }
+
+            const textValue = annotation.text;
+            const width = Math.max(110, Math.min(280, textValue.length * 7.2 + 28));
+            const height = 34;
+            const left = x - width / 2;
+            const top = y - height / 2;
+
+            const box = annotationGroup.querySelector('rect');
+            if (box instanceof SVGRectElement) {
+                box.setAttribute('x', String(left));
+                box.setAttribute('y', String(top));
+            }
+
+            const text = annotationGroup.querySelector('text');
+            if (text instanceof SVGTextElement) {
+                text.setAttribute('x', String(x));
+                text.setAttribute('y', String(y + 4));
+            }
+        };
+
+        const expandCanvasIfNeeded = (nodeOrAnnotationX, nodeOrAnnotationY, isNode = true) => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const fonts = getFontConfig();
+            const nodeRadius = isNode ? Math.max(fonts.boxWidth, fonts.boxHeight) / 2 : 50;
+            const buffer = dragExpansionBuffer;
+            const minX = nodeOrAnnotationX - nodeRadius - buffer;
+            const minY = nodeOrAnnotationY - nodeRadius - buffer;
+            const maxX = nodeOrAnnotationX + nodeRadius + buffer;
+            const maxY = nodeOrAnnotationY + nodeRadius + buffer;
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                return;
+            }
+
+            const parts = viewBox.split(' ');
+            if (parts.length !== 4) {
+                return;
+            }
+
+            const currentWidth = Number(parts[2]);
+            const currentHeight = Number(parts[3]);
+
+            let newWidth = currentWidth;
+            let newHeight = currentHeight;
+            let expanded = false;
+
+            if (maxX > currentWidth) {
+                newWidth = maxX + 100;
+                expanded = true;
+            }
+
+            if (maxY > currentHeight) {
+                newHeight = maxY + 100;
+                expanded = true;
+            }
+
+            if (expanded) {
+                currentDiagramDimensions.width = newWidth;
+                currentDiagramDimensions.height = newHeight;
+                svg.setAttribute('viewBox', `0 0 ${newWidth} ${newHeight}`);
+                svg.setAttribute('width', String(newWidth));
+                svg.setAttribute('height', String(newHeight));
+
+                const background = svg.querySelector('rect');
+                if (background instanceof SVGRectElement) {
+                    background.setAttribute('width', String(newWidth));
+                    background.setAttribute('height', String(newHeight));
+                }
+            }
+        };
 
         const tableRows = () => Array.from(tableBody.querySelectorAll('tr'));
         const checkboxes = () => tableRows()
@@ -617,8 +736,21 @@
                 : Math.max(1, Math.ceil(Math.sqrt(count)));
             const rows = Math.max(1, Math.ceil(count / columns));
 
-            const diagramWidth = Math.max(viewportWidth, spacing.pad * 2 + columns * fonts.boxWidth + Math.max(0, columns - 1) * spacing.x);
-            const diagramHeight = Math.max(viewportHeight, spacing.pad * 2 + rows * fonts.boxHeight + Math.max(0, rows - 1) * spacing.y);
+            const baseWidth = spacing.pad * 2 + columns * fonts.boxWidth + Math.max(0, columns - 1) * spacing.x;
+            const baseHeight = spacing.pad * 2 + rows * fonts.boxHeight + Math.max(0, rows - 1) * spacing.y;
+
+            let diagramWidth = Math.max(viewportWidth, baseWidth + expansionBuffer);
+            let diagramHeight = Math.max(viewportHeight, baseHeight + expansionBuffer);
+
+            if (currentDiagramDimensions.width > diagramWidth) {
+                diagramWidth = currentDiagramDimensions.width;
+            }
+            if (currentDiagramDimensions.height > diagramHeight) {
+                diagramHeight = currentDiagramDimensions.height;
+            }
+
+            currentDiagramDimensions.width = diagramWidth;
+            currentDiagramDimensions.height = diagramHeight;
 
             updateLargeDiagramWarning(nodes.length, edges.length, diagramWidth, diagramHeight);
 
@@ -667,6 +799,11 @@
             background.setAttribute('width', String(diagramWidth));
             background.setAttribute('height', String(diagramHeight));
             background.setAttribute('fill', 'var(--dp-erd-canvas-bg)');
+            background.addEventListener('click', (event) => {
+                if (event.target === background) {
+                    deselectAnnotation();
+                }
+            });
             svg.append(background);
 
             edges.forEach(edge => {
@@ -865,7 +1002,7 @@
                 text.textContent = textValue;
                 annotationGroup.append(text);
 
-                annotationGroup.addEventListener('click', () => {
+                annotationGroup.addEventListener('click', (event) => {
                     selectedAnnotationKey = annotation.annotationKey;
                     if (annotationText instanceof HTMLInputElement) {
                         annotationText.value = annotation.text;
@@ -873,7 +1010,16 @@
                     if (annotationDeleteButton instanceof HTMLButtonElement) {
                         annotationDeleteButton.disabled = false;
                     }
+                    event.stopPropagation();
                     queueRender();
+                });
+
+                annotationGroup.addEventListener('contextmenu', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (contextMenu) {
+                        showContextMenu(contextMenu, event.clientX, event.clientY, annotation.annotationKey);
+                    }
                 });
 
                 annotationGroup.addEventListener('mousedown', (event) => {
@@ -956,6 +1102,12 @@
             .replace(/^_+|_+$/g, '');
 
         const getAnnotationByKey = (annotationKey) => annotations.find(item => item.annotationKey === annotationKey) || null;
+
+        const deselectAnnotation = () => {
+            selectedAnnotationKey = null;
+            syncAnnotationControls();
+            renderDiagram();
+        };
 
         const syncAnnotationControls = () => {
             const selectedAnnotation = selectedAnnotationKey ? getAnnotationByKey(selectedAnnotationKey) : null;
@@ -1433,6 +1585,7 @@
                 current.x = pointer.x - dragOffsetX;
                 current.y = pointer.y - dragOffsetY;
                 nodePositionByKey.set(draggingNodeKey, current);
+                expandCanvasIfNeeded(current.x, current.y, true);
                 renderDiagram();
                 return;
             }
@@ -1446,7 +1599,8 @@
                 const pointer = getPointerCoordinates(event);
                 current.x = pointer.x - dragOffsetX;
                 current.y = pointer.y - dragOffsetY;
-                renderDiagram();
+                expandCanvasIfNeeded(current.x, current.y, false);
+                updateAnnotationVisualPosition(draggingAnnotationKey, current.x, current.y);
                 return;
             }
 
@@ -1466,8 +1620,12 @@
             }
 
             if (draggingNodeKey || draggingAnnotationKey) {
+                const wasDraggingAnnotation = !!draggingAnnotationKey;
                 draggingNodeKey = null;
                 draggingAnnotationKey = null;
+                if (wasDraggingAnnotation) {
+                    renderDiagram();
+                }
                 return;
             }
 
@@ -1637,6 +1795,51 @@
                 } else if (event.key === 'ArrowDown') {
                     viewport.scrollTop += panStep;
                     event.preventDefault();
+                }
+            });
+        }
+
+        contextMenu = createContextMenu();
+
+        if (contextMenu instanceof HTMLElement) {
+            contextMenu.addEventListener('click', (event) => {
+                const item = (event.target instanceof HTMLElement) ? event.target.closest('[data-action]') : null;
+                if (!item || !(item instanceof HTMLElement)) {
+                    hideContextMenu(contextMenu);
+                    return;
+                }
+
+                const action = item.getAttribute('data-action');
+                if (action === 'edit' && contextMenuAnnotationKey) {
+                    selectedAnnotationKey = contextMenuAnnotationKey;
+                    const annotation = getAnnotationByKey(contextMenuAnnotationKey);
+                    if (annotation && annotationText instanceof HTMLInputElement) {
+                        annotationText.value = annotation.text;
+                        annotationText.focus();
+                        annotationText.select();
+                    }
+                    if (annotationDeleteButton instanceof HTMLButtonElement) {
+                        annotationDeleteButton.disabled = false;
+                    }
+                    syncAnnotationControls();
+                    renderDiagram();
+                } else if (action === 'delete' && contextMenuAnnotationKey) {
+                    selectedAnnotationKey = contextMenuAnnotationKey;
+                    deleteSelectedAnnotation();
+                }
+
+                hideContextMenu(contextMenu);
+            });
+
+            document.addEventListener('click', (event) => {
+                if (!contextMenu.classList.contains('hidden') && !contextMenu.contains(event.target)) {
+                    hideContextMenu(contextMenu);
+                }
+            });
+
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !contextMenu.classList.contains('hidden')) {
+                    hideContextMenu(contextMenu);
                 }
             });
         }
