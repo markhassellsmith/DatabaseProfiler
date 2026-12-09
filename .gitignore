@@ -62,11 +62,17 @@ DatabaseProfiler.App/App_Data/TableReports/artifacts/*.xlsx
 # Data Protection Keys (contains sensitive encryption keys)
 DatabaseProfiler.App/App_Data/DataProtectionKeys/*.xml
 
-# Uploaded Microsoft Access database files (session/runtime uploads)
+# Uploaded database files (session/runtime uploads)
 DatabaseProfiler.App/App_Data/AccessUploads/*.mdb
 DatabaseProfiler.App/App_Data/AccessUploads/*.MDB
 DatabaseProfiler.App/App_Data/AccessUploads/*.accdb
 DatabaseProfiler.App/App_Data/AccessUploads/*.ACCDB
+DatabaseProfiler.App/App_Data/SqliteUploads/*.db
+DatabaseProfiler.App/App_Data/SqliteUploads/*.DB
+DatabaseProfiler.App/App_Data/SqliteUploads/*.sqlite
+DatabaseProfiler.App/App_Data/SqliteUploads/*.SQLITE
+DatabaseProfiler.App/App_Data/SqliteUploads/*.sqlite3
+DatabaseProfiler.App/App_Data/SqliteUploads/*.SQLITE3
 
 # Keep directory structure
 !DatabaseProfiler.App/App_Data/TableReports/jobs/.gitkeep
