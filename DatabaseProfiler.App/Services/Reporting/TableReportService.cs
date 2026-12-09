@@ -44,6 +44,8 @@ public sealed class TableReportService
         var bytes = CreateWorkbook(report);
         var fileName = CreateFileName(report);
 
+        ExportArtifactValidator.Validate(bytes, ContentType, fileName, ContentType);
+        ExportArtifactValidator.ValidateXlsx(bytes);
         return new TableReportExportResult(bytes, ContentType, fileName);
     }
 
@@ -181,7 +183,7 @@ public sealed class TableReportService
             LargestRowTableRowCount = largestRowTable.RowCount,
             SmallestColumnTableColumnCount = smallestColumnTable.ColumnCount,
             SmallestColumnTableName = smallestColumnTable.DisplayName,
-            ServerName = connection.ServerName,
+            ServerName = GetReportSourceName(connection),
             Tables = reportTables
         };
     }
@@ -377,6 +379,7 @@ public sealed class TableReportService
         AppendTitleRow(sheetData, 4U, "Tables", TitleStyleIndex);
         AppendHeaderRow(sheetData, "Table", "Rows", "Columns", "Primary key", "Profile info", "Link to Table");
 
+        var hyperlinks = new List<Hyperlink>();
         var rowIndex = 0;
         foreach (var table in report.Tables)
         {
@@ -393,9 +396,14 @@ public sealed class TableReportService
             // Add hyperlink cell if table has a detail sheet
             if (tableSheetNames.TryGetValue(table.DisplayName, out var sheetName))
             {
-                var hyperlinkFormula = $"HYPERLINK(\"#{sheetName}!A1\",\"View details for {table.DisplayName}\")";
-                var hyperlinkCell = CreateFormulaCell(hyperlinkFormula, HyperlinkStyleIndex);
-                row.Append(hyperlinkCell);
+                row.Append(CreateTextCell($"View details for {table.DisplayName}", HyperlinkStyleIndex));
+                var rowNumber = sheetData.Elements<Row>().Count() + 1;
+                hyperlinks.Add(new Hyperlink
+                {
+                    Reference = $"F{rowNumber}",
+                    Location = CreateInternalLocation(sheetName, "A1"),
+                    Display = $"View details for {table.DisplayName}"
+                });
             }
             else
             {
@@ -403,6 +411,11 @@ public sealed class TableReportService
             }
 
             sheetData.AppendChild(row);
+        }
+
+        if (hyperlinks.Count > 0)
+        {
+            sheetPart.Worksheet.Append(new Hyperlinks(hyperlinks));
         }
 
         sheets.Append(new Sheet
@@ -439,9 +452,16 @@ public sealed class TableReportService
         var firstRow = sheetData.Elements<Row>().FirstOrDefault();
         if (firstRow is not null)
         {
-            var hyperlinkCell = CreateFormulaCell("HYPERLINK(\"#Summary!A1\",\"Back to Summary\")", HyperlinkStyleIndex);
+            var hyperlinkCell = CreateTextCell("Back to Summary", HyperlinkStyleIndex);
             hyperlinkCell.CellReference = "H1";
             firstRow.Append(hyperlinkCell);
+            sheetPart.Worksheet.Append(new Hyperlinks(
+                new Hyperlink
+                {
+                    Reference = "H1",
+                    Location = CreateInternalLocation("Summary", "A1"),
+                    Display = "Back to Summary"
+                }));
         }
 
         AppendTextRow(sheetData, BoldTextStyleIndex, "Rows", table.RowCount.ToString(CultureInfo.InvariantCulture), "Columns", table.ColumnCount.ToString(CultureInfo.InvariantCulture));
@@ -480,25 +500,25 @@ public sealed class TableReportService
                 "Null %",
                 "Distinct",
                 "Distinct %",
+                // Numeric Stats
+                "Min",
+                "Average",
+                "Max",
+                "Std dev",
                 // Frequency
                 "Most frequent",
                 "Freq Count",
                 "Freq %",
-                // Numeric Stats
-                "Min",
-                "Max",
-                "Average",
-                "Std dev",
                 // Character Stats
-                "Min Len",
-                "Max Len",
-                "Avg Len",
-                "Empty",
-                "Whitespace",
+                "Min Length",
+                "Max Length",
+                "Average Length",
+                "Empty Strings",
+                "Whitespace Only",
                 // Date Stats
                 "Min Date",
                 "Max Date",
-                "Date Range",
+                "Date Range (days)",
                 // Metadata
                 "Note");
         }
@@ -553,15 +573,15 @@ public sealed class TableReportService
                     column.NullPercent,
                     column.CountDistinct,
                     column.DistinctPercent,
+                    // Numeric Stats
+                    column.MinValue,
+                    column.AverageValue,
+                    column.MaxValue,
+                    column.StandardDeviation,
                     // Frequency
                     column.MostFrequentValue,
                     column.MostFrequentCount,
                     column.MostFrequentPercent,
-                    // Numeric Stats
-                    column.MinValue,
-                    column.MaxValue,
-                    column.AverageValue,
-                    column.StandardDeviation,
                     // Character Stats
                     column.MinLength?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                     column.MaxLengthObserved?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
@@ -753,29 +773,36 @@ public sealed class TableReportService
     {
         var stylesPart = workbookPart.AddNewPart<WorkbookStylesPart>();
         var fonts = new Fonts();
-        fonts.Append(new Font());
-        fonts.Append(new Font(new Bold()));
-        fonts.Append(new Font(new Bold(), new Color { Rgb = "FFFFFFFF" }));
-        fonts.Append(new Font(new Bold(), new Underline(), new Color { Rgb = "FF0563C1" })); // Blue hyperlink style
+        fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 10 }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 11 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new Underline(), new Color { Rgb = ExcelStylePalette.HyperlinkBlue }));
         fonts.Count = 4U;
 
         var fills = new Fills();
         fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None }));
         fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FFD9D9D9" },
+            new ForegroundColor { Rgb = ExcelStylePalette.HeaderBlue },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FFF9FBFD" },
+            new ForegroundColor { Rgb = ExcelStylePalette.LightBand },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Append(new Fill(new PatternFill(
-            new ForegroundColor { Rgb = "FF1F1F1F" },
+            new ForegroundColor { Rgb = ExcelStylePalette.DarkNavy },
             new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
         fills.Count = 5U;
 
         var borders = new Borders();
         borders.Append(new Border());
-        borders.Count = 1U;
+        borders.Append(new Border
+        {
+            LeftBorder = new LeftBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            RightBorder = new RightBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            TopBorder = new TopBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            BottomBorder = new BottomBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin }
+        });
+        borders.Count = 2U;
 
         var cellStyleFormats = new CellStyleFormats();
         cellStyleFormats.Append(new CellFormat());
@@ -784,9 +811,9 @@ public sealed class TableReportService
         var cellFormats = new CellFormats();
         cellFormats.Append(new CellFormat());
         cellFormats.Append(new CellFormat { FontId = 1U, ApplyFont = true });
-        cellFormats.Append(new CellFormat { FontId = 1U, FillId = 2U, BorderId = 0U, ApplyFont = true, ApplyFill = true });
-        cellFormats.Append(new CellFormat { FillId = 3U, BorderId = 0U, ApplyFill = true });
-        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 4U, BorderId = 0U, ApplyFont = true, ApplyFill = true });
+        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 2U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 0U, FillId = 3U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 2U, FillId = 4U, BorderId = 1U, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
         cellFormats.Append(new CellFormat
         {
             FontId = 1U,
@@ -841,13 +868,21 @@ public sealed class TableReportService
 
     private static string CreateFileName(TableReportModel report)
     {
-        var server = SanitizeFileName(report.ServerName ?? "Server");
-        var database = SanitizeFileName(report.DatabaseName ?? "Database");
-        var timestamp = report.GeneratedOnUtc.ToLocalTime().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var reportKind = report.IncludeTableDetailSheets
             ? "TableReport"
             : "DatabaseReport";
-        return $"{server}_{database}_{reportKind}_{timestamp}.xlsx";
+
+        return ExcelExportFileName.Create(
+            report.ServerName,
+            report.DatabaseName,
+            reportKind,
+            report.GeneratedOnUtc);
+    }
+
+    private static string CreateInternalLocation(string sheetName, string cellReference)
+    {
+        var escapedSheetName = sheetName.Replace("'", "''", StringComparison.Ordinal);
+        return $"'{escapedSheetName}'!{cellReference}";
     }
 
     private static string CreateSheetName(string displayName, ISet<string> usedSheetNames)
@@ -883,14 +918,22 @@ public sealed class TableReportService
         return columnName;
     }
 
-    private static string SanitizeFileName(string value)
+    private static string GetReportSourceName(ConnectionSessionModel connection)
     {
-        foreach (var invalidCharacter in Path.GetInvalidFileNameChars())
+        if (connection.ProviderType != DatabaseProviderType.MicrosoftAccess
+            || string.IsNullOrWhiteSpace(connection.ServerName))
         {
-            value = value.Replace(invalidCharacter, '_');
+            return connection.ServerName ?? string.Empty;
         }
 
-        return string.IsNullOrWhiteSpace(value) ? "Report" : value;
+        var fileName = Path.GetFileName(connection.ServerName.Trim().Trim('"'));
+        var separatorIndex = fileName.IndexOf('_');
+        if (separatorIndex > 0 && separatorIndex == 32 && fileName[..separatorIndex].All(Uri.IsHexDigit))
+        {
+            fileName = fileName[(separatorIndex + 1)..];
+        }
+
+        return string.IsNullOrWhiteSpace(fileName) ? "Microsoft Access file" : fileName;
     }
 
     private static readonly HashSet<char> InvalidSheetNameCharacters = new([':', '\\', '/', '?', '*', '[', ']']);

@@ -4,6 +4,7 @@
     ViewData["Title"] = "Relationships";
 }
 
+
 <h1>Relationships</h1>
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
@@ -11,6 +12,14 @@
     <div class="alert alert-info" role="alert">
         @Model.StatusMessage
     </div>
+}
+
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
 }
 
 @if (Model.ViewModel != null)
@@ -23,7 +32,10 @@
             <h5 class="mb-0">Summary</h5>
         </div>
         <div class="col-md-2 text-end">
-            <form method="post" asp-page-handler="Export" class="d-inline">
+            <form method="post" asp-page-handler="Export" class="d-inline" id="relationshipsExportForm">
+                <input type="hidden" asp-for="SelectedDatabaseName" />
+                <input type="hidden" asp-for="ShowHighConfidence" id="exportShowHighConfidence" />
+                <input type="hidden" asp-for="ShowMediumConfidence" id="exportShowMediumConfidence" />
                 <button type="submit" class="btn btn-success btn-sm">
                     <i class="bi bi-file-earmark-excel"></i> Export to Excel
                 </button>
@@ -86,15 +98,19 @@
     </div>
 
     <div class="row mb-3">
-        <div class="col-md-12">
-            <input type="text" id="relationshipSearch" class="form-control form-control-sm" placeholder="Search by table name..." />
+        <div class="col-md-6">
+            <label for="relationshipSearch" id="relationshipSearchLabel" class="form-label">Search by Table Name</label>
+            <div class="input-group input-group-sm">
+                <input type="text" id="relationshipSearch" class="form-control" placeholder="Search by table name..." />
+                <button type="button" class="btn btn-outline-secondary d-none" id="clearRelationshipSearch">Clear Search</button>
+            </div>
         </div>
     </div>
 
     @* Explicit Foreign Key Relationships *@
     @if (explicitRelationships.Any())
     {
-        <h3 class="mt-4 mb-3">Explicit Foreign Key Relationships (@explicitRelationships.Count)</h3>
+        <h3 class="mt-4 mb-3">Explicit Foreign Key Relationships (<span id="explicitRelationshipsCount">@explicitRelationships.Count</span>)</h3>
 
         <!-- Top scrollbar for explicit -->
         <div class="table-scroll-top" id="scrollTopExplicit">
@@ -102,7 +118,7 @@
         </div>
 
         <div class="table-responsive" id="tableContainerExplicit">
-            <table class="table table-hover table-sm compact-table" id="explicitTable">
+            <table class="table table-hover table-sm compact-table relationships-table" id="explicitTable">
                 <thead>
                     <tr>
                         <th>Parent Table</th>
@@ -208,7 +224,7 @@
     @if (suggestedRelationships.Any() || (!Model.ShowHighConfidence && !Model.ShowMediumConfidence))
     {
         <h3 class="mt-5 mb-3">
-            Suggested Relationships (@suggestedRelationships.Count)
+            Suggested Relationships (<span id="suggestedRelationshipsCount">@suggestedRelationships.Count</span>)
             <small class="text-muted">- Based on naming patterns</small>
         </h3>
 
@@ -272,7 +288,7 @@
             </div>
 
             <div class="table-responsive" id="tableContainerSuggested">
-            <table class="table table-hover table-sm compact-table suggested-table" id="suggestedTable">
+            <table class="table table-hover table-sm compact-table suggested-table relationships-table" id="suggestedTable">
                 <thead>
                     <tr>
                         <th>Parent Table</th>
@@ -395,79 +411,138 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Initialize Bootstrap tooltips
             const tooltipTriggerList = document.querySelectorAll('[data-bs-toggle="tooltip"]');
             const tooltipList = [...tooltipTriggerList].map(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
 
-            const searchInput = document.getElementById('relationshipSearch');
-
-            // Setup scrollbars and search for explicit table
-            setupTableScrollAndSearch('explicitTable', 'tableContainerExplicit', 'scrollTopExplicit', 'scrollTopExplicitInner', searchInput);
-
-            // Setup scrollbars and search for suggested table
-            setupTableScrollAndSearch('suggestedTable', 'tableContainerSuggested', 'scrollTopSuggested', 'scrollTopSuggestedInner', searchInput);
-
-            // Setup confidence filtering
-            setupConfidenceFilter();
+            setupTableScroll('explicitTable', 'tableContainerExplicit', 'scrollTopExplicit', 'scrollTopExplicitInner');
+            setupTableScroll('suggestedTable', 'tableContainerSuggested', 'scrollTopSuggested', 'scrollTopSuggestedInner');
+            setupRelationshipFiltering();
         });
 
-        function setupConfidenceFilter() {
+        function setupRelationshipFiltering() {
+            const searchInput = document.getElementById('relationshipSearch');
+            const searchLabel = document.getElementById('relationshipSearchLabel');
+            const clearSearchButton = document.getElementById('clearRelationshipSearch');
+            const explicitTable = document.getElementById('explicitTable');
             const suggestedTable = document.getElementById('suggestedTable');
-            if (!suggestedTable) return;
-
+            const explicitCount = document.getElementById('explicitRelationshipsCount');
+            const suggestedCount = document.getElementById('suggestedRelationshipsCount');
             const filterCheckboxes = document.querySelectorAll('.confidence-filter');
             const filterStatus = document.getElementById('filterStatus');
+            const showHighCheckbox = document.getElementById('showHighConfidence');
+            const showMediumCheckbox = document.getElementById('showMediumConfidence');
+            const exportShowHigh = document.getElementById('exportShowHighConfidence');
+            const exportShowMedium = document.getElementById('exportShowMediumConfidence');
 
-            function applyConfidenceFilter() {
+            if (!searchInput) {
+                return;
+            }
+
+            function syncExportFilters() {
+                if (exportShowHigh && showHighCheckbox) {
+                    exportShowHigh.value = showHighCheckbox.checked ? 'true' : 'false';
+                }
+
+                if (exportShowMedium && showMediumCheckbox) {
+                    exportShowMedium.value = showMediumCheckbox.checked ? 'true' : 'false';
+                }
+            }
+
+            function applyFilters() {
+                syncExportFilters();
+
+                const filterText = (searchInput.value || '').trim().toLowerCase();
+                const hasSearch = filterText.length > 0;
                 const selectedConfidences = Array.from(filterCheckboxes)
                     .filter(cb => cb.checked)
                     .map(cb => cb.value);
 
-                const rows = suggestedTable.querySelectorAll('tbody tr');
-                let visibleCount = 0;
+                if (clearSearchButton) {
+                    clearSearchButton.classList.toggle('d-none', !hasSearch);
+                }
 
-                rows.forEach(row => {
-                    const confidence = row.getAttribute('data-confidence');
-                    if (selectedConfidences.includes(confidence)) {
-                        row.style.display = '';
-                        visibleCount++;
+                let explicitVisibleCount = 0;
+                if (explicitTable) {
+                    const explicitRows = explicitTable.querySelectorAll('tbody tr');
+                    explicitRows.forEach(row => {
+                        const rowText = (row.textContent || '').toLowerCase();
+                        const isMatch = !hasSearch || rowText.includes(filterText);
+                        row.style.display = isMatch ? '' : 'none';
+                        if (isMatch) {
+                            explicitVisibleCount++;
+                        }
+                    });
+                }
+
+                if (explicitCount) {
+                    explicitCount.textContent = String(explicitVisibleCount);
+                }
+
+                let suggestedVisibleCount = 0;
+                if (suggestedTable) {
+                    const suggestedRows = suggestedTable.querySelectorAll('tbody tr');
+                    suggestedRows.forEach(row => {
+                        const confidence = row.getAttribute('data-confidence');
+                        const rowText = (row.textContent || '').toLowerCase();
+                        const confidenceMatches = selectedConfidences.includes(confidence);
+                        const searchMatches = !hasSearch || rowText.includes(filterText);
+                        const isVisible = confidenceMatches && searchMatches;
+                        row.style.display = isVisible ? '' : 'none';
+                        if (isVisible) {
+                            suggestedVisibleCount++;
+                        }
+                    });
+                }
+
+                if (suggestedCount) {
+                    suggestedCount.textContent = String(suggestedVisibleCount);
+                }
+
+                const totalVisibleCount = explicitVisibleCount + suggestedVisibleCount;
+                if (searchLabel) {
+                    searchLabel.textContent = hasSearch
+                        ? `Search by Table Name found ${totalVisibleCount} table relationship${totalVisibleCount === 1 ? '' : 's'}`
+                        : 'Search by Table Name';
+                }
+
+                if (filterStatus) {
+                    if (suggestedTable && suggestedVisibleCount === 0) {
+                        filterStatus.textContent = 'No relationships match the selected filters';
+                        filterStatus.className = 'text-muted';
                     } else {
-                        row.style.display = 'none';
+                        filterStatus.textContent = '';
                     }
-                });
-
-                // Update filter status
-                if (visibleCount === 0) {
-                    filterStatus.textContent = 'No relationships match the selected filters';
-                    filterStatus.className = 'text-muted';
-                } else {
-                    filterStatus.textContent = '';
                 }
             }
 
-            // Apply filter when checkboxes change
+            searchInput.addEventListener('input', applyFilters);
             filterCheckboxes.forEach(checkbox => {
-                checkbox.addEventListener('change', applyConfidenceFilter);
+                checkbox.addEventListener('change', applyFilters);
             });
 
-            // Apply initial filter
-            applyConfidenceFilter();
+            if (clearSearchButton) {
+                clearSearchButton.addEventListener('click', () => {
+                    searchInput.value = '';
+                    applyFilters();
+                    searchInput.focus();
+                });
+            }
+
+            applyFilters();
         }
 
-        function setupTableScrollAndSearch(tableId, containerId, scrollTopId, scrollTopInnerId, searchInput) {
+        function setupTableScroll(tableId, containerId, scrollTopId, scrollTopInnerId) {
             const table = document.getElementById(tableId);
             const tableContainer = document.getElementById(containerId);
             const scrollTop = document.getElementById(scrollTopId);
             const scrollTopInner = document.getElementById(scrollTopInnerId);
 
             if (!table || !tableContainer || !scrollTop || !scrollTopInner) {
-                return; // Table doesn't exist (e.g., no suggested relationships)
+                return;
             }
 
-            // Sync scrollbar widths
             scrollTopInner.style.width = tableContainer.scrollWidth + 'px';
 
-            // Sync scroll positions
             scrollTop.addEventListener('scroll', function() {
                 tableContainer.scrollLeft = scrollTop.scrollLeft;
             });
@@ -476,24 +551,9 @@
                 scrollTop.scrollLeft = tableContainer.scrollLeft;
             });
 
-            // Update top scrollbar width when window resizes
             window.addEventListener('resize', function() {
                 scrollTopInner.style.width = tableContainer.scrollWidth + 'px';
             });
-
-            // Search functionality
-            if (searchInput) {
-                searchInput.addEventListener('keyup', function() {
-                    const filter = this.value.toLowerCase();
-                    const rows = table.getElementsByTagName('tbody')[0].getElementsByTagName('tr');
-
-                    for (let i = 0; i < rows.length; i++) {
-                        const row = rows[i];
-                        const text = row.textContent.toLowerCase();
-                        row.style.display = text.includes(filter) ? '' : 'none';
-                    }
-                });
-            }
         }
     </script>
 }

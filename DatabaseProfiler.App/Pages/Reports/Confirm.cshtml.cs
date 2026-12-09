@@ -80,14 +80,24 @@ public class ConfirmModel : PageModel
         var jobId = _jobStore.CreateJob(estimatedDurationSeconds, connection!, DatabaseName!, selectedValues);
         HttpContext.Session.SetActiveReportJobId(jobId);
 
-        await _jobQueue.QueueAsync(new TableReportJobRequest(
+        using var queueTimeout = ExportExecution.CreateLinkedTimeout(cancellationToken, TimeSpan.FromMinutes(5));
+        try
+        {
+            await _jobQueue.QueueAsync(new TableReportJobRequest(
             JobId: jobId,
             Connection: connection!,
             DatabaseName: DatabaseName!,
             SelectedValues: selectedValues,
             EstimatedDurationSeconds: estimatedDurationSeconds,
             IncludeTableProfileInfo: includeTableProfileInfo,
-            IncludeTableDetailSheets: true), CancellationToken.None);
+            IncludeTableDetailSheets: true), queueTimeout.Token);
+        }
+        catch (OperationCanceledException) when (queueTimeout.IsCancellationRequested)
+        {
+            _jobStore.Fail(jobId, "Report queue submission timed out or was canceled.");
+            StatusMessage = "The report queue is busy. Please try again in a moment.";
+            return Page();
+        }
         return RedirectToPage(new { jobId });
     }
 
@@ -183,15 +193,24 @@ public class ConfirmModel : PageModel
         }
 
         var parts = selectionValue.Split('|', 2, StringSplitOptions.TrimEntries);
-        if (parts.Length != 2)
+        if (parts.Length == 2)
         {
-            return null;
+            return new SchemaTableModel
+            {
+                SchemaName = parts[0],
+                Name = parts[1]
+            };
         }
 
-        return new SchemaTableModel
+        if (parts.Length == 1)
         {
-            SchemaName = parts[0],
-            Name = parts[1]
-        };
+            return new SchemaTableModel
+            {
+                SchemaName = string.Empty,
+                Name = parts[0]
+            };
+        }
+
+        return null;
     }
 }

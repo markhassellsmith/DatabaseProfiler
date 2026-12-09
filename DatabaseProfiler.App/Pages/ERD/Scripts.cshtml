@@ -1,0 +1,109 @@
+@page "/ERD/Scripts"
+@model DatabaseProfiler.App.Pages.ERD.IndexModel
+@{
+    ViewData["Title"] = "ERD Scripts";
+}
+
+<h1>ERD Scripts</h1>
+
+<div class="mb-3">
+    <a asp-page="/Reports/Index" class="btn btn-outline-secondary btn-sm">← Back to Reports</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+{
+    var alertClass = Model.StatusMessage.StartsWith("✅", StringComparison.Ordinal) ? "alert-success" : "alert-info";
+    <div class="alert @alertClass" role="alert">
+        @Model.StatusMessage
+    </div>
+
+    @if (Model.StatusMessage.StartsWith("✅", StringComparison.Ordinal) && Model.ExportFormat == "Both")
+    {
+        <div class="card shadow-sm mb-3">
+            <div class="card-header">Download Files</div>
+            <div class="card-body">
+                <div class="d-flex gap-2 flex-wrap">
+                    <a asp-page-handler="DownloadSql" class="btn btn-primary">Download SQL DDL (.sql)</a>
+                    <a asp-page-handler="DownloadMermaid" class="btn btn-primary">Download Mermaid (.md)</a>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+<div class="erd-page-content">
+<div class="alert alert-info" role="alert">
+    <strong>Generate ERD scripts from selected schemas and tables.</strong>
+</div>
+
+<div id="erd-schema-selection-panel">
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get" class="mb-3">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+</div>
+
+<form method="post" asp-page-handler="Export" id="erd-scripts-form">
+    <input type="hidden" asp-for="SelectedDatabaseName" />
+
+    <partial name="_ErdTableSelection" model="Model" />
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header">Relationship Options</div>
+        <div class="card-body">
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" asp-for="IncludeExplicitFKs" id="includeExplicitFKs" />
+                <label class="form-check-label" for="includeExplicitFKs">
+                    <strong>Include explicit foreign keys</strong>
+                    <div class="text-muted small">Use real FK constraints discovered from metadata.</div>
+                </label>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" asp-for="IncludeSuggestedRelationships" id="includeSuggestedRelationships" />
+                <label class="form-check-label" for="includeSuggestedRelationships">
+                    <strong>Include suggested relationships</strong>
+                    <div class="text-muted small">Include inferred links based on naming patterns and confidence.</div>
+                </label>
+            </div>
+            <div class="text-muted small mt-3">
+                Available in current schema scope: <strong>@Model.AvailableRelationshipCount</strong> relationships
+                (<strong>@Model.AvailableExplicitRelationshipCount</strong> explicit, <strong>@Model.AvailableSuggestedRelationshipCount</strong> suggested)
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+        <div class="card-header">Export Format</div>
+        <div class="card-body">
+            <div class="form-check">
+                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="Both" id="formatBoth" checked />
+                <label class="form-check-label" for="formatBoth">
+                    <strong>Both (SQL DDL + Mermaid)</strong>
+                </label>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="SqlDdl" id="formatSql" />
+                <label class="form-check-label" for="formatSql">
+                    <strong>SQL DDL only</strong>
+                </label>
+            </div>
+            <div class="form-check mt-2">
+                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="Mermaid" id="formatMermaid" />
+                <label class="form-check-label" for="formatMermaid">
+                    <strong>Mermaid only</strong>
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="text-muted small">
+            Files are named <code>DatabaseName_ERD_yyyyMMdd_HHmmss.{sql|md}</code>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="erd-export-button">Generate Export Files</button>
+    </div>
+</form>
+</div>

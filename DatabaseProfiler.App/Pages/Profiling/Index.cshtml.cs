@@ -26,6 +26,9 @@ public class IndexModel : PageModel
     public string? SelectedTableName { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public string? SelectedSchemaScope { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public string? SortColumn { get; set; }
 
     [BindProperty(SupportsGet = true)]
@@ -76,7 +79,7 @@ public class IndexModel : PageModel
             return RedirectToPage("/Connections/Index");
         }
 
-        var databaseName = SelectedDatabaseName ?? connection.SelectedDatabaseName;
+        var databaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
         if (string.IsNullOrWhiteSpace(databaseName))
         {
             return RedirectToPage("/Databases/Index");
@@ -92,11 +95,30 @@ public class IndexModel : PageModel
         {
             ViewModel = new ProfilingViewModel();
             TableNames = new SelectList(Array.Empty<string>());
-            StatusMessage = "Connect to a SQL Server instance first.";
+            StatusMessage = "Connect to a database server first.";
             return;
         }
 
-        SelectedDatabaseName ??= connection.SelectedDatabaseName;
+        if (!DatabaseProviderCapabilities.Supports(connection.ProviderType, DatabaseFeature.Profiling))
+        {
+            ViewModel = new ProfilingViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(connection.ProviderType);
+            StatusMessage = $"{providerName} profiling is not available in this release yet.";
+            return;
+        }
+
+        var isOracleProvider = connection.ProviderType == DatabaseProviderType.Oracle;
+
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
+        if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+        {
+            SelectedSchemaScope ??= connection.SelectedSchemaScope;
+        }
+        else
+        {
+            SelectedSchemaScope = null;
+        }
 
         SortColumn = NormalizeSortColumn(SortColumn ?? connection.ProfilingSortColumn);
         SortDescending ??= connection.ProfilingSortDescending;
@@ -122,24 +144,50 @@ public class IndexModel : PageModel
             return;
         }
 
-        var discovery = await _tableProfilingService.ProfileTableAsync(
-            connection,
-            SelectedDatabaseName,
-            SelectedTableSchemaName,
-            SelectedTableName,
-            cancellationToken);
+        try
+        {
+            var discovery = await _tableProfilingService.ProfileTableAsync(
+                connection,
+                SelectedDatabaseName,
+                SelectedTableSchemaName,
+                SelectedTableName,
+                cancellationToken);
 
-        ViewModel = discovery;
-        SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
-        SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
-        SelectedTableName = ViewModel.SelectedTableName;
-        ViewModel.ProfileScope = discovery.ProfileScope;
-        TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
-        HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
+            ViewModel = discovery;
+            SelectedTableSelectionValue = ViewModel.SelectedTableSelectionValue;
+            SelectedTableSchemaName = ViewModel.SelectedTableSchemaName;
+            SelectedTableName = ViewModel.SelectedTableName;
+            ViewModel.ProfileScope = discovery.ProfileScope;
+            TableNames = new SelectList(ViewModel.Tables, nameof(SchemaTableModel.SelectionValue), nameof(SchemaTableModel.DisplayName), SelectedTableSelectionValue);
+            HttpContext.Session.SetTableSelection(SelectedDatabaseName, SelectedTableSchemaName, SelectedTableName);
 
-        ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
-        HttpContext.Session.SetProfilingSort(SortColumn, SortDescending.GetValueOrDefault());
-        StatusMessage = null;
+            ViewModel.Columns = SortColumns(ViewModel.Columns, SortColumn, SortDescending.GetValueOrDefault());
+            HttpContext.Session.SetProfilingSort(SortColumn, SortDescending.GetValueOrDefault());
+
+            if (isOracleProvider && ViewModel.Columns.Count == 0)
+            {
+                StatusMessage = "No profiling data was returned for the selected table. The connected account may not have visibility to its columns.";
+            }
+            else if (isOracleProvider && ViewModel.Columns.Count > 0 && ViewModel.Columns.All(column => !column.RowsProfiled.HasValue))
+            {
+                var firstProfileNote = ViewModel.Columns
+                    .Select(column => column.ProfileNote)
+                    .FirstOrDefault(note => !string.IsNullOrWhiteSpace(note));
+                StatusMessage = string.IsNullOrWhiteSpace(firstProfileNote)
+                    ? "Oracle returned table columns but no profile metrics. Verify SELECT privileges on the selected table."
+                    : firstProfileNote;
+            }
+            else
+            {
+                StatusMessage = null;
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            ViewModel = new ProfilingViewModel();
+            TableNames = new SelectList(Array.Empty<string>());
+            StatusMessage = ex.Message;
+        }
     }
 
     public bool IsActiveSortColumn(string columnName)
@@ -175,11 +223,20 @@ public class IndexModel : PageModel
                 SelectedTableName = parts[1];
                 return;
             }
+
+            if (parts.Length == 1)
+            {
+                SelectedTableSchemaName = string.Empty;
+                SelectedTableName = parts[0];
+                return;
+            }
         }
 
-        if (!string.IsNullOrWhiteSpace(SelectedTableSchemaName) && !string.IsNullOrWhiteSpace(SelectedTableName))
+        if (!string.IsNullOrWhiteSpace(SelectedTableName))
         {
-            SelectedTableSelectionValue = $"{SelectedTableSchemaName}|{SelectedTableName}";
+            SelectedTableSelectionValue = string.IsNullOrWhiteSpace(SelectedTableSchemaName)
+                ? SelectedTableName
+                : $"{SelectedTableSchemaName}|{SelectedTableName}";
         }
     }
 

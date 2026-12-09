@@ -1,4 +1,5 @@
 @page
+@using System.Globalization
 @model DatabaseProfiler.App.Pages.Profiling.IndexModel
 @{
     ViewData["Title"] = "Data Profile";
@@ -8,6 +9,7 @@
     <h1>Data Profile</h1>
     <a asp-page="/ObjectBrowser/Index"
        asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+       asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
        class="btn btn-outline-secondary btn-sm">
         Back to Object Browser
     </a>
@@ -27,6 +29,7 @@
     </div>
     <div class="col-md-3">
         <input type="hidden" asp-for="SelectedDatabaseName" />
+        <input type="hidden" asp-for="SelectedSchemaScope" />
         <input type="hidden" asp-for="SelectedTableSchemaName" />
         <input type="hidden" asp-for="SelectedTableName" />
         <input type="hidden" asp-for="SortColumn" />
@@ -79,7 +82,12 @@
     <div class="card shadow-sm">
         <div class="card-header d-flex justify-content-between align-items-center">
             <span>Column Profiles for @Model.ViewModel.SelectedTableDisplayName</span>
-            <span class="text-muted small">Null counts, distinct values, min/average/max for numeric fields, and most frequent values</span>
+            <a asp-page="/Profiling/StatisticsReference"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="small">
+                Null counts, distinct values, min/average/max for numeric fields, and most frequent values
+            </a>
         </div>
         <div class="profiling-table-scrollbar" aria-hidden="true">
             <div class="profiling-table-scrollbar-spacer"></div>
@@ -88,10 +96,11 @@
             <table class="table table-sm table-hover mb-0 align-middle profiling-results-grid">
                 <thead>
                     <tr>
-                        <th style="width: 30px;"></th>
+                        <th style="width: 50px;">More</th>
                         <th>
                             <a asp-page="/Profiling/Index"
                                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                asp-route-SelectedTableSelectionValue="@Model.SelectedTableSelectionValue"
                                asp-route-SortColumn="Ordinal"
                                asp-route-SortDescending="@Model.GetNextSortDescending("Ordinal")"
@@ -102,6 +111,7 @@
                         <th>
                             <a asp-page="/Profiling/Index"
                                asp-route-SelectedDatabaseName="@Model.SelectedDatabaseName"
+                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
                                asp-route-SelectedTableSelectionValue="@Model.SelectedTableSelectionValue"
                                asp-route-SortColumn="Name"
                                asp-route-SortDescending="@Model.GetNextSortDescending("Name")"
@@ -110,13 +120,14 @@
                             </a>
                         </th>
                         <th>Data Type</th>
+                        <th data-bs-toggle="tooltip" title="Number of rows profiled">Rows Profiled</th>
                         <th data-bs-toggle="tooltip" title="Number of null values">Null Count</th>
                         <th data-bs-toggle="tooltip" title="Percentage of null values">Null %</th>
                         <th data-bs-toggle="tooltip" title="Distinct non-null values">Distinct</th>
                         <th data-bs-toggle="tooltip" title="Percentage of distinct values">Distinct %</th>
-                        <th data-bs-toggle="tooltip" title="Minimum value (numeric fields)">Min</th>
+                        <th data-bs-toggle="tooltip" title="Minimum value (numeric and date/time fields)">Min</th>
                         <th data-bs-toggle="tooltip" title="Average value (numeric non-ID fields)">Avg</th>
-                        <th data-bs-toggle="tooltip" title="Maximum value (numeric fields)">Max</th>
+                        <th data-bs-toggle="tooltip" title="Maximum value (numeric and date/time fields)">Max</th>
                         <th data-bs-toggle="tooltip" title="Most common value">Most Frequent</th>
                         <th data-bs-toggle="tooltip" title="Frequency count">Freq Count</th>
                         <th data-bs-toggle="tooltip" title="Frequency percentage">Freq %</th>
@@ -129,8 +140,10 @@
                         var detailId = $"prof-detail-{column.Ordinal}";
                         var hasExtendedProfile = !string.IsNullOrWhiteSpace(column.MinValue) ||
                                                  !string.IsNullOrWhiteSpace(column.AverageValue) ||
+                                                 !string.IsNullOrWhiteSpace(column.StandardDeviation) ||
                                                  column.MinLength.HasValue ||
-                                                 column.MinDateValue.HasValue;
+                                                 column.MinDateValue.HasValue ||
+                                                 !string.IsNullOrWhiteSpace(column.ProfileNote);
                         // Check if column name suggests it's an ID field
                         var isIdColumn = column.Name.EndsWith("ID", StringComparison.OrdinalIgnoreCase) ||
                                         column.Name.EndsWith("_ID", StringComparison.OrdinalIgnoreCase) ||
@@ -146,8 +159,10 @@
                                             data-bs-target="#@detailId" 
                                             aria-expanded="false" 
                                             aria-controls="@detailId"
-                                            title="Show/Hide Extended Profile">
-                                        <svg width="16" height="16" fill="currentColor">
+                                            aria-label="Show or hide more profile statistics"
+                                            data-bs-toggle="tooltip"
+                                            title="Show or hide more profile statistics">
+                                        <svg width="16" height="16" fill="currentColor" aria-hidden="true">
                                             <path d="M5 7l3 3 3-3H5z"/>
                                         </svg>
                                     </button>
@@ -156,21 +171,22 @@
                             <td>@column.Ordinal</td>
                             <td>@column.Name</td>
                             <td>@column.DataType</td>
-                            <td>@column.NullCount</td>
+                            <td>@(column.RowsProfiled.HasValue ? column.RowsProfiled.Value.ToString("N0", CultureInfo.CurrentCulture) : string.Empty)</td>
+                            <td>@FormatRegionalCount(column.NullCount)</td>
                             <td>@column.NullPercent</td>
-                            <td>@column.CountDistinct</td>
+                            <td>@FormatRegionalCount(column.CountDistinct)</td>
                             <td>@column.DistinctPercent</td>
-                            <td>@column.MinValue</td>
-                            <td>@(isIdColumn && !string.IsNullOrWhiteSpace(column.MinValue) ? "N/A" : column.AverageValue)</td>
-                            <td>@column.MaxValue</td>
-                            <td>@column.MostFrequentValue</td>
-                            <td>@column.MostFrequentCount</td>
+                            <td>@(isIdColumn ? column.MinValue : FormatNumericProfileValue(column.MinValue, column.DataType))</td>
+                            <td>@(isIdColumn && !string.IsNullOrWhiteSpace(column.MinValue) ? "N/A" : FormatNumericProfileValue(column.AverageValue, column.DataType))</td>
+                            <td>@(isIdColumn ? column.MaxValue : FormatNumericProfileValue(column.MaxValue, column.DataType))</td>
+                            <td>@(isIdColumn ? column.MostFrequentValue : FormatMostFrequentValue(column.MostFrequentValue, column.DataType))</td>
+                            <td>@FormatRegionalCount(column.MostFrequentCount)</td>
                             <td>@column.MostFrequentPercent</td>
                         </tr>
                         @if (hasExtendedProfile)
                         {
                             <tr>
-                                <td colspan="14" class="p-0 border-0">
+                                <td colspan="15" class="p-0 border-0">
                                     <div id="@detailId" class="collapse">
                                         <div class="card card-body extended-column-info-panel m-2">
                                             <h6 class="mb-2">Extended Profile Statistics</h6>
@@ -186,19 +202,19 @@
                                                                 <div class="row g-2">
                                                                     @if (!string.IsNullOrWhiteSpace(column.MinValue))
                                                                     {
-                                                                        <div class="col-md-3"><strong>Min:</strong> @column.MinValue</div>
+                                                                        <div class="col-md-3"><strong>Min:</strong> @(isIdColumn ? column.MinValue : FormatNumericProfileValue(column.MinValue, column.DataType))</div>
                                                                     }
                                                                     @if (!string.IsNullOrWhiteSpace(column.MaxValue))
                                                                     {
-                                                                        <div class="col-md-3"><strong>Max:</strong> @column.MaxValue</div>
+                                                                        <div class="col-md-3"><strong>Max:</strong> @(isIdColumn ? column.MaxValue : FormatNumericProfileValue(column.MaxValue, column.DataType))</div>
                                                                     }
                                                                     @if (!string.IsNullOrWhiteSpace(column.AverageValue))
                                                                     {
-                                                                        <div class="col-md-3"><strong>Average:</strong> @column.AverageValue</div>
+                                                                        <div class="col-md-3"><strong>Average:</strong> @(isIdColumn ? "N/A" : FormatNumericProfileValue(column.AverageValue, column.DataType))</div>
                                                                     }
                                                                     @if (!string.IsNullOrWhiteSpace(column.StandardDeviation))
                                                                     {
-                                                                        <div class="col-md-3"><strong>Std Dev:</strong> @column.StandardDeviation</div>
+                                                                        <div class="col-md-3"><strong>Std Dev:</strong> @(isIdColumn ? "N/A" : FormatNumericProfileValue(column.StandardDeviation, column.DataType))</div>
                                                                     }
                                                                 </div>
                                                             </div>
@@ -226,13 +242,13 @@
                                                                     {
                                                                         <div class="col-md-3"><strong>Avg Length:</strong> @column.AverageLength.Value.ToString("0.##")</div>
                                                                     }
-                                                                    @if (column.EmptyStringCount.HasValue && column.EmptyStringCount.Value > 0)
+                                                                    @if (column.EmptyStringCount.HasValue)
                                                                     {
-                                                                        <div class="col-md-3"><strong>Empty Strings:</strong> @column.EmptyStringCount</div>
+                                                                        <div class="col-md-3"><strong>Empty Strings:</strong> @column.EmptyStringCount.Value.ToString("N0", CultureInfo.CurrentCulture)</div>
                                                                     }
-                                                                    @if (column.WhitespaceOnlyCount.HasValue && column.WhitespaceOnlyCount.Value > 0)
+                                                                    @if (column.WhitespaceOnlyCount.HasValue)
                                                                     {
-                                                                        <div class="col-md-3"><strong>Whitespace Only:</strong> @column.WhitespaceOnlyCount</div>
+                                                                        <div class="col-md-3"><strong>Whitespace Only:</strong> @column.WhitespaceOnlyCount.Value.ToString("N0", CultureInfo.CurrentCulture)</div>
                                                                     }
                                                                 </div>
                                                             </div>
@@ -258,7 +274,7 @@
                                                                     }
                                                                     @if (column.DateRangeDays.HasValue)
                                                                     {
-                                                                        <div class="col-md-4"><strong>Range (days):</strong> @column.DateRangeDays</div>
+                                                                        <div class="col-md-4"><strong>Date Range (days):</strong> @column.DateRangeDays.Value.ToString("N0", CultureInfo.CurrentCulture)</div>
                                                                     }
                                                                 </div>
                                                             </div>
@@ -284,4 +300,62 @@
             </table>
         </div>
     </div>
+}
+
+@functions {
+    private static bool IsNumericDataType(string dataType)
+    {
+        if (string.IsNullOrWhiteSpace(dataType))
+        {
+            return false;
+        }
+
+        var normalized = dataType.ToLowerInvariant();
+        return normalized.Contains("int")
+            || normalized.Contains("decimal")
+            || normalized.Contains("numeric")
+            || normalized.Contains("real")
+            || normalized.Contains("float")
+            || normalized.Contains("double")
+            || normalized.Contains("money")
+            || normalized.Contains("decflo")
+            || normalized.Contains("bigserial")
+            || normalized.Contains("smallserial")
+            || normalized.Contains("serial")
+            || normalized.Equals("number", StringComparison.Ordinal);
+    }
+
+    private static string FormatNumericProfileValue(string value, string dataType)
+    {
+        if (string.IsNullOrWhiteSpace(value) || !IsNumericDataType(dataType))
+        {
+            return value;
+        }
+
+        if (!decimal.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number))
+        {
+            return value;
+        }
+
+        var bits = decimal.GetBits(number);
+        var decimalPlaces = (bits[3] >> 16) & 0x7F;
+        return decimalPlaces == 0
+            ? number.ToString("N0", CultureInfo.CurrentCulture)
+            : number.ToString($"N{decimalPlaces}", CultureInfo.CurrentCulture);
+    }
+
+    private static string FormatMostFrequentValue(string value, string dataType)
+    {
+        return IsNumericDataType(dataType)
+            ? FormatNumericProfileValue(value, dataType)
+            : value;
+    }
+
+    private static string FormatRegionalCount(string value)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+               && long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+            ? count.ToString("N0", CultureInfo.CurrentCulture)
+            : value;
+    }
 }

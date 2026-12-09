@@ -182,7 +182,8 @@ The following locations were verified on 28 November 2026. Package links, rather
 | MySQL, Oracle vendor alternative | `MySql.Data` | [NuGet](https://www.nuget.org/packages/MySql.Data/) | `dotnet add package MySql.Data` | Oracle's official MySQL Connector/NET. Evaluate rather than combine with `MySqlConnector`; the two packages expose overlapping connection types and should have one explicit winner for the product. |
 | MariaDB | `MySqlConnector` | [NuGet](https://www.nuget.org/packages/MySqlConnector) · [Supported servers](https://mysqlconnector.net/) | `dotnet add package MySqlConnector` | Uses the MySQL wire protocol. Test MariaDB-specific catalog, DDL, generated-column, and routine behavior separately rather than assuming it is identical to MySQL. |
 | SQLite | `Microsoft.Data.Sqlite` | [NuGet](https://www.nuget.org/packages/Microsoft.Data.Sqlite) · [Microsoft documentation](https://learn.microsoft.com/dotnet/standard/data/sqlite/) | `dotnet add package Microsoft.Data.Sqlite` | Useful for local development, demonstrations, and contract testing. It does not represent server-database schemas well enough to be the only test provider. |
-| IBM Db2 | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) | `dotnet add package Net.IBM.Data.Db2` | Secondary, vendor-specific option. Some IBM packages are platform-specific, and current licensing and Db2 Connect requirements must be reviewed before adoption. |
+| Microsoft Access (.accdb, .mdb) | `System.Data.OleDb` with Microsoft Access Database Engine (ACE) OLE DB provider | [NuGet](https://www.nuget.org/packages/System.Data.OleDb/) · [Access Database Engine](https://www.microsoft.com/en-us/download/details.aspx?id=54920) | `dotnet add package System.Data.OleDb` | Supports modern `.accdb` and legacy `.mdb` files through ACE on Windows. Validate x64 driver availability, provider version (`Microsoft.ACE.OLEDB.12.0` or `16.0`), and file-locking behavior before marking this provider supported. |
+| IBM Db2 LUW | `Net.IBM.Data.Db2` and platform package, if required | [NuGet](https://www.nuget.org/packages/Net.IBM.Data.Db2/) · [IBM Community Edition](https://www.ibm.com/products/db2-database/developer) | `dotnet add package Net.IBM.Data.Db2` | Practical third-party relational provider. Focus initial support on Db2 LUW (Linux/UNIX/Windows). The Windows Community Edition is free for development, testing, learning, and small-production use, with a 16 GB memory and 4-core limit. Db2 i and Db2 for z/OS are separate targets. Review IBM's current license terms and Db2 Connect requirements. |
 | SAP HANA | SAP HANA ADO.NET provider included with the SAP HANA client | [SAP HANA .NET provider documentation](https://help.sap.com/docs/HANA_CLOUD_DATABASE/f1b440ded6144a54ada97ff95dac7adf/bd3548f9c00845849fe4d883148974d1.html) | Install/select the .NET Core provider through the SAP HANA client installation | A native-client dependency differs from NuGet-only providers and must be packaged and verified for each deployment platform. |
 | Snowflake | `Snowflake.Data` | [NuGet](https://www.nuget.org/packages/Snowflake.Data/) | `dotnet add package Snowflake.Data` | Potential future data-warehouse provider, not a direct substitute for relational schema profiling until warehouse-specific semantics are designed. |
 | ODBC-compatible databases | `System.Data.Odbc` plus the database's native ODBC driver | [NuGet](https://www.nuget.org/packages/System.Data.Odbc/) | `dotnet add package System.Data.Odbc` | Fallback only. Installing the NuGet package is not enough: a matching 64-bit ODBC driver and configuration must exist on every deployment host. ODBC still requires database-specific discovery SQL. |
@@ -243,9 +244,22 @@ Recommended first new provider because it provides meaningful architectural proo
 - Explicit relationship reports
 - Basic table DDL export where safe
 
-### 3. Oracle Database
+### 3. IBM Db2 LUW
 
-Implement after the connection and schema model has been proven. Oracle should support:
+IBM Db2 is practical as a provider after PostgreSQL parity is stable. Start with Db2 LUW only:
+
+- Use `Net.IBM.Data.Db2`, the IBM ADO.NET provider available for modern .NET.
+- Support Windows, Linux, and other LUW deployments according to the provider's platform package and native dependencies.
+- Begin with database/schema selection, catalog discovery, tables, views, columns, constraints, relationships, profiling, script export, and Excel reporting.
+- Use Db2 catalog views such as `SYSCAT.TABLES`, `SYSCAT.COLUMNS`, and related constraint/routine views.
+- Account for Db2 identifier rules, double-quoted identifiers, schemas, native data types, identity/generated columns, sequences, and Db2-specific DDL.
+- Treat Db2 i and Db2 for z/OS as separate future targets rather than assuming catalog and connection behavior is identical.
+
+A suitable first validation environment is IBM Db2 Community Edition on Windows or Docker. Community Edition is free and full-featured for small workloads, with IBM's 16 GB memory and 4-core limits.
+
+### 4. Oracle Database
+
+Implement after the Db2 LUW connection and schema model has been proven. Oracle should support:
 
 - Host, port, service name, and authentication options
 - Schema/user-oriented metadata discovery
@@ -256,40 +270,89 @@ Implement after the connection and schema model has been proven. Oracle should s
 
 Oracle DDL export and package/procedure support should be scheduled separately from basic browsing and reporting if they substantially increase scope.
 
-### 4. MySQL and MariaDB
+### 5. MySQL and MariaDB
 
 These databases can share much of a MySQL-family implementation but should retain separate provider identities or capability profiles if version-specific behavior matters.
 
-### 5. SQLite
+### 6. SQLite
 
 SQLite is strategically useful as a lightweight provider for development and automated integration tests. Its operational model differs from server databases, so it should not drive server-oriented abstractions by itself.
 
+### 7. Microsoft Access (.accdb and .mdb)
+
+Microsoft Access can be added as a file-based provider for both modern `.accdb` and legacy `.mdb` databases on Windows. Treat this as a separate provider profile with explicit limits around platform support, single-file locking/concurrency behavior, and metadata completeness compared to server engines.
+
+Access-specific considerations to plan for up front:
+
+- Runtime dependency and platform: require a compatible ACE OLE DB provider (`Microsoft.ACE.OLEDB.12.0` or `16.0`) on Windows, with process/driver bitness alignment.
+- Connection model: use file-path-first connection UX instead of server/port/database semantics; support both local and UNC/network paths.
+- Authentication model: Access does not follow SQL Server/PostgreSQL-style authentication; account for database-password/workgroup variations and no-op credential fields where appropriate.
+- Locking and concurrency: define read-only vs read-write behavior explicitly; document lock-file behavior (`.laccdb`/`.ldb`) and shared-file contention expectations.
+- Metadata differences: Access has provider-unique object classes (Queries, Reports, Forms, Macros, Modules) that do not map 1:1 with server-database object taxonomies.
+- Schema semantics: Access has no true server schema hierarchy; normalize owner/schema display carefully to avoid SQL Server assumptions.
+- SQL and type behavior: Access SQL dialect, functions, date/time literals, and type names differ substantially from T-SQL/PostgreSQL/MySQL/Db2.
+- Script/export expectations: full procedural/native DDL export is more limited; capability gating must clearly explain unsupported script scenarios.
+- Provider-specific object support policy: treat Access Reports as an Access-only object class rather than forcing it into cross-provider “views/routines” buckets.
+- Operational constraints: include file permissions, path validation, long-path behavior, and temporary-file handling in deployment guidance.
+
+Recommended Access rollout sequence:
+
+1. Access Phase A - connection baseline
+   - Validate `.accdb` and `.mdb` connection/open behavior, bitness compatibility, and clear error messaging when ACE is missing.
+   - Add file-path connection UX and minimal validation before any discovery work.
+2. Access Phase B - common metadata baseline
+   - Implement table/column discovery, row counts, core profiling, and explicit relationship discovery where metadata is available.
+   - Keep non-portable object classes gated while preserving consistent UI messaging.
+3. Access Phase C - Access-specific object exploration
+   - Add optional Access Objects surface for Queries/Reports/Forms/Macros/Modules.
+   - Decide per object class: browsable metadata only, exportable definition, or unsupported.
+4. Access Phase D - reporting and hardening
+   - Confirm table/relationship report generation parity for supported Access metadata.
+   - Add locking/performance guidance for large files and shared usage patterns.
+
 ## Phased Delivery Plan
+
+### Planning principle
+
+The first implementation slice is intentionally SQL Server-only. The goal of the first phases is not to add PostgreSQL support; it is to prove that the existing SQL Server workflows can pass through provider-neutral interfaces without behavior changes. PostgreSQL begins only after that abstraction and its baseline regression tests pass.
 
 ### Phase 0: Baseline and acceptance criteria
 
 - Record current SQL Server workflows and expected outputs.
-- Add provider-selection terminology to the product vocabulary.
+- Add a test project with solution discovery and CI-compatible execution.
 - Identify the metadata and profiling permissions currently required.
-- Add representative integration fixtures for SQL Server metadata and profiling.
-- Define acceptance tests for connection, discovery, profiling, relationship reports, and exports.
+- Add baseline tests for connection, database enumeration, table and column discovery, relationship discovery, profiling, relationship reports, and exports.
 - Record performance baselines for representative table sizes.
+- Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, T-SQL, and SQL Server terminology in view models.
 
-Exit criteria: the current SQL Server behavior is repeatable and protected by tests before refactoring.
+Exit criteria: existing SQL Server behavior is repeatable, measured, and protected by regression tests before provider refactoring begins.
 
-### Phase 1: Extract the SQL Server provider
+### Phase 1: Extract one SQL Server workflow
 
-- Introduce provider-neutral interfaces and capability descriptors.
-- Move connection-string construction out of the session model.
-- Move direct `SqlConnection` and `SqlCommand` usage into SQL Server provider classes.
+- Introduce only the provider-neutral interfaces needed for connection validation and table/column discovery.
+- Define a small provider type and capability model without attempting to model every future provider feature.
+- Move connection-string construction and database/table/column discovery out of session state and Razor Pages.
+- Move direct `SqlConnection` and `SqlCommand` usage for that narrow workflow into a SQL Server provider implementation.
+- Register providers and provider resolution through dependency injection.
+- Keep SQL Server as the default provider and preserve existing pages, routes, and data shapes.
+- Add unit tests around connection options, identifier escaping, metadata mapping, and capability selection.
+
+Exit criteria: connect, enumerate databases, and discover tables and columns work through the provider boundary; the baseline tests pass; and Razor Pages no longer create SQL Server connections for this workflow.
+
+Do not add PostgreSQL in this phase. Profiling, scripts, DDL, and additional provider-aware UI can remain SQL Server-specific until the narrow boundary is proven.
+
+### Phase 2: Complete provider extraction
+
+- Extract profiling and remaining catalog/script operations only after the discovery boundary is stable.
+- Move connection-string construction and direct SQL Server types out of the session model and application services completely.
+- Preserve existing pages, report formats, and routes through provider-neutral orchestration.
 - Move SQL Server catalog queries and T-SQL generation into provider components.
-- Keep SQL Server as the default provider.
-- Preserve existing pages, report formats, and routes.
-- Add unit tests around identifier escaping, metadata mapping, and capability selection.
+- Add provider capability descriptors and provider resolution.
+- Add unit and regression tests around escaping, metadata mapping, profiling, scripts, and capability selection.
 
-Exit criteria: all existing SQL Server tests and workflows pass without Razor Pages depending on `Microsoft.Data.SqlClient` types.
+Exit criteria: all existing SQL Server workflows operate through provider interfaces without behavior regression, and Razor Pages and reporting services do not depend on `Microsoft.Data.SqlClient` types.
 
-### Phase 2: Provider-aware connection UX and security
+### Phase 3: Provider-aware connection UX and common metadata
 
 - Add database provider selection to the connection page.
 - Render fields based on provider capabilities.
@@ -298,18 +361,13 @@ Exit criteria: all existing SQL Server tests and workflows pass without Razor Pa
 - Define a credential-retention strategy for the deployment environment.
 - Ensure secrets are not written to logs, exported manifests, reports, or diagnostics.
 - Include provider, host, database/schema, and connection failure category in safe diagnostics where appropriate.
-
-Exit criteria: a provider can be selected and validated through one consistent connection workflow without exposing credentials.
-
-### Phase 3: Common metadata and reporting
-
 - Normalize table, column, relationship, type, and routine metadata.
 - Update reports to use normalized fields plus native metadata.
 - Preserve provider details in generated Excel and ERD metadata where useful.
 - Make capability-driven UI decisions for unsupported object classes and exports.
 - Verify existing SQL Server report layouts remain stable or intentionally versioned.
 
-Exit criteria: reporting services contain no provider-specific SQL and operate on common models.
+Exit criteria: a provider can be selected and validated through one consistent connection workflow, common models contain no provider-specific SQL assumptions, and reporting contains no provider-specific SQL.
 
 ### Phase 4: PostgreSQL proof provider
 
@@ -321,7 +379,18 @@ Exit criteria: reporting services contain no provider-specific SQL and operate o
 
 Exit criteria: a user can connect to PostgreSQL, browse schema information, profile selected tables, and generate the supported reports without changing common services.
 
-### Phase 5: Oracle provider
+### Phase 5: IBM Db2 LUW provider
+
+- Add and isolate `Net.IBM.Data.Db2` and the required platform package.
+- Start with Db2 LUW; do not infer Db2 i or Db2 for z/OS support.
+- Discover databases and schemas using Db2 catalog views and the deployment's privilege model.
+- Map Db2 native types, identity/generated columns, sequences, constraints, routines, and views.
+- Implement provider-specific quoting, profiling, relationship discovery, and native/reconstructed DDL export.
+- Add integration tests against Db2 Community Edition or a controlled Db2 LUW instance.
+
+Exit criteria: supported Db2 LUW workflows meet the same SQL Server/PostgreSQL product-level contract and use provider-specific metadata and SQL correctly.
+
+### Phase 6: Oracle provider
 
 - Add and isolate the Oracle managed connector.
 - Define service-name, SID, and schema connection options only if all are intentionally supported.
@@ -332,10 +401,11 @@ Exit criteria: a user can connect to PostgreSQL, browse schema information, prof
 
 Exit criteria: supported Oracle workflows meet the same product-level contract as SQL Server and PostgreSQL.
 
-### Phase 6: Additional providers and hardening
+### Phase 7: Additional providers and hardening
 
 - Add MySQL/MariaDB if product demand justifies the maintenance burden.
 - Add SQLite for local demonstrations and lightweight tests if useful.
+- Add Microsoft Access support for both `.accdb` and `.mdb` files when a Windows deployment profile and ACE dependency policy are defined.
 - Evaluate ODBC only for explicitly requested database products and versions.
 - Add provider conformance reports and a support matrix.
 - Conduct performance, cancellation, permission, connection-failure, and security hardening across providers.
@@ -373,6 +443,7 @@ Use feature tiers so support does not stall behind one difficult capability.
 - Native optimized profiling procedures
 - Full procedural object scripting
 - Cross-schema deployment exports
+- Access-specific object classes (Queries, Reports, Forms, Macros, Modules)
 
 A provider can be released at Tier 1 while Tier 2 and Tier 3 remain documented as unsupported.
 
@@ -478,20 +549,21 @@ Do not claim general provider support only because a connector can open a socket
 
 ## Proposed Milestone Deliverables
 
-1. A provider capability and terminology design document.
-2. SQL Server provider extracted behind interfaces with baseline regression tests.
-3. Provider-aware connection model and UI.
-4. Provider-neutral metadata/reporting pipeline.
-5. PostgreSQL Tier 1 release.
-6. Oracle Tier 1 spike and permission catalog.
-7. Oracle Tier 1 release if the spike meets product constraints.
-8. Public provider support matrix and operator guide.
+1. A baseline regression suite and SQL Server acceptance fixture set.
+2. A narrow SQL Server discovery provider with provider interfaces and DI resolution.
+3. Complete SQL Server provider extraction with baseline behavior preserved.
+4. Provider capability and terminology design, provider-aware connection model, and secure credential handling.
+5. Provider-neutral metadata/reporting pipeline without provider-specific SQL in common services.
+6. PostgreSQL Tier 1 release only after the abstraction gate passes.
+7. Oracle Tier 1 spike and permission catalog.
+8. Oracle Tier 1 release if the spike meets product constraints.
+9. Public provider support matrix and operator guide.
 
 ## Decision Gates
 
 ### Gate 1: Abstraction proof
 
-Proceed only after SQL Server is operating through the proposed interfaces without behavior regression.
+Proceed only after a baseline test project exists and SQL Server is operating through the proposed interfaces without behavior regression. The minimum passing proof is connect, database enumeration, table discovery, column discovery, relationship discovery, and the existing report/profile behavior for the covered regression fixtures.
 
 ### Gate 2: PostgreSQL proof
 
@@ -507,13 +579,13 @@ Add another provider only when there is a documented business need and a named s
 
 ## Recommended Immediate Next Steps
 
-1. Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, and T-SQL generation.
-2. Review all view models for hidden SQL Server terminology.
-3. Write provider-neutral behavior tests for the current SQL Server workflows.
-4. Design focused provider interfaces and capability flags.
-5. Refactor connection-string creation and provider resolution first.
-6. Move one narrow workflow, such as table/column discovery, behind the provider boundary.
-7. Add PostgreSQL table and column discovery after the first SQL Server workflow has been successfully isolated.
+1. Add a test project and solution wiring, and establish baseline tests for SQL Server connect, database enumeration, table/column discovery, profiling, relationships, and exports.
+2. Inventory every direct use of `Microsoft.Data.SqlClient`, SQL Server catalog views, T-SQL, and hidden SQL Server terminology in view models.
+3. Record required permissions and performance baselines for representative SQL Server fixtures.
+4. Design the smallest provider-neutral interfaces and capability flags needed for connection and table/column discovery.
+5. Move connection-string creation and database/table/column discovery behind a SQL Server provider implementation with DI resolution.
+6. Run the baseline suite and Gate 1 checks before broad extraction or PostgreSQL work.
+7. Add PostgreSQL table and column discovery only after the first SQL Server workflow has passed through the provider boundary without regression.
 
 ## Appendix A: Delivery Control Notes
 
@@ -545,6 +617,8 @@ Track at least these capabilities:
 - ERD export
 - Excel table report
 - Excel relationship report
+- File-based source selection and locking mode (read-only/read-write), where applicable
+- Provider-unique object classes (for Access: Queries, Reports, Forms, Macros, Modules)
 
 ### A2. Definition of done by provider
 
@@ -573,6 +647,8 @@ Maintain a provider-specific limitations table with:
 - Last review date
 
 Do not ship hidden gaps. Any unsupported behavior must either be disabled in the UI with explanation or fail fast with a clear message.
+
+Backlog note: Add a Median statistic for date/time profiling in a future phase.
 
 ### A4. Version and tested-environment matrix
 
@@ -607,7 +683,7 @@ If maintainers cannot directly access all target database engines, use a staged 
 #### A6.1 Validation tiers
 
 - Tier 1 (Maintainer-owned): SQL Server baseline plus one additional provider (recommended: PostgreSQL).
-- Tier 2 (Team-partner-owned): Oracle/MySQL/MariaDB/other providers validated by internal partner teams who already operate those platforms.
+- Tier 2 (Team-partner-owned): Oracle/MySQL/MariaDB/Microsoft Access (.accdb/.mdb)/other providers validated by internal partner teams who already operate those platforms.
 - Tier 3 (Deferred): Providers with no current owner remain "planned" and are not treated as production-ready.
 
 #### A6.2 Minimum evidence package per provider
@@ -639,12 +715,52 @@ A provider should not move to "supported" without all of the following:
 
 #### A6.5 Practical first sequence
 
-1. Complete SQL Server provider extraction and regression baseline.
-2. Deliver PostgreSQL Tier 1 end-to-end from maintainer-owned testing.
-3. Run Oracle and MySQL pilot validations with partner teams.
-4. Promote each provider only after the evidence package is complete.
+1. Establish the SQL Server regression baseline and test-project wiring.
+2. Extract and prove connection plus table/column discovery behind the SQL Server provider boundary.
+3. Complete SQL Server provider extraction and pass Gate 1 without behavior regression.
+4. Add the provider-aware connection model and normalize the reporting pipeline.
+5. Pass Gate 2 and deliver PostgreSQL Tier 1 from maintainer-owned testing.
+6. Run Oracle, MySQL, and Microsoft Access (.accdb/.mdb) pilot validations with partner teams.
+7. Promote each provider only after the evidence package is complete.
 
 This approach allows progress without waiting for full database-lab access while preserving reliability and transparency.
+
+### A6.6 PostgreSQL Phase 2 manual verification checklist
+
+Use this checklist for the current PostgreSQL slice (connect, database listing, object browser, and column browser).
+
+1. Connection page
+   - Select **Database type = PostgreSQL**.
+   - Verify **Windows trusted authentication pass-through** is disabled.
+   - Verify the mode note explains PostgreSQL currently supports user name/password authentication.
+
+2. Connect with valid PostgreSQL credentials
+   - Enter `host` or `host:port`, plus user name and password.
+   - Click **Connect**.
+   - Expected result: navigation to **Databases** page with a captured-connection status message.
+
+3. Database listing
+   - Verify user databases are listed (templates excluded).
+   - Expected result: status text reports discovered database count.
+
+4. Object browser
+   - Select a database and click **View Objects**.
+   - Verify counts/lists populate for tables, views, functions, and stored procedures.
+   - Verify unsupported flows (scripts, profiling, reports, relationships, ERD) remain gated with explicit provider-aware messaging.
+
+5. Column browser
+   - Open a table from **Object Browser**.
+   - Verify columns load with ordinal, type, length, nullability, PK/index/FK indicators, and sortable headers.
+
+6. Negative checks
+   - Attempt submission without credentials for PostgreSQL.
+   - Expected result: connection does not proceed.
+   - Attempt forced Windows-auth selection (if posted manually).
+   - Expected result: server-side validation error that PostgreSQL supports user name/password only.
+
+7. Regression checks
+   - Repeat the SQL Server happy path (connect → database list → object browser → column browser).
+   - Expected result: no behavior regression versus Phase 1 baseline.
 
 ## Conclusion
 
@@ -652,3 +768,21 @@ Multi-database support is practical and can significantly broaden the usefulness
 The key is to treat database connectivity, metadata discovery, type mapping, profiling SQL, and DDL generation
 as provider-specific capabilities while retaining the existing UI, common models, reports, and orchestration. 
 A staged SQL Server-to-PostgreSQL-to-Oracle path provides the best balance between proving the architecture and limiting operational risk.
+
+## Appendix : Future Work Possibilities
+Group 1 — Complete the mainstream database landscape
+- SQLite
+- MongoDB
+- MariaDB
+Group 2 — Enterprise cloud data platforms
+- Snowflake
+- Amazon Redshift
+- Google BigQuery
+- Amazon DynamoDB
+Group 3 — Specialized database technologies
+- Redis
+- Elasticsearch
+- DuckDB
+- Cassandra
+One architectural consideration
+MongoDB, Redis, Elasticsearch, and DynamoDB aren't conventional relational databases.

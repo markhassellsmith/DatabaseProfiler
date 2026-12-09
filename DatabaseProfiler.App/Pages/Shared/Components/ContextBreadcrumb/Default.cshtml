@@ -1,20 +1,31 @@
 @model DatabaseProfiler.App.ViewComponents.ContextBreadcrumbViewModel
 
-@if (Model.HasServer || Model.HasDatabase || Model.HasObject)
+@if (Model.HasProvider || Model.HasServer || Model.HasDatabase || Model.HasSchema || Model.HasObject)
 {
     <div class="context-breadcrumb">
         <div class="container">
             <div class="context-breadcrumb-content">
-                @if (Model.HasServer)
+                @if (Model.HasProvider)
                 {
                     <span class="context-breadcrumb-item">
-                        <span class="context-breadcrumb-label">Server:</span>
+                        <span class="context-breadcrumb-label">Provider:</span>
+                        <span class="context-breadcrumb-value">@Model.ProviderName</span>
+                    </span>
+                }
+                @if (Model.HasServer)
+                {
+                    @if (Model.HasProvider)
+                    {
+                        <span class="context-breadcrumb-separator">›</span>
+                    }
+                    <span class="context-breadcrumb-item">
+                        <span class="context-breadcrumb-label">@Model.ServerLabel:</span>
                         <span class="context-breadcrumb-value">@Model.ServerName</span>
                     </span>
                 }
                 @if (Model.HasDatabase)
                 {
-                    @if (Model.HasServer)
+                    @if (Model.HasProvider || Model.HasServer)
                     {
                         <span class="context-breadcrumb-separator">›</span>
                     }
@@ -23,9 +34,20 @@
                         <span class="context-breadcrumb-value">@Model.DatabaseName</span>
                     </span>
                 }
+                @if (Model.HasSchema)
+                {
+                    @if (Model.HasProvider || Model.HasServer || Model.HasDatabase)
+                    {
+                        <span class="context-breadcrumb-separator">›</span>
+                    }
+                    <span class="context-breadcrumb-item">
+                        <span class="context-breadcrumb-label">Schema / Owner:</span>
+                        <span class="context-breadcrumb-value">@Model.SchemaDisplayName</span>
+                    </span>
+                }
                 @if (Model.HasObject)
                 {
-                    @if (Model.HasDatabase)
+                    @if (Model.HasProvider || Model.HasServer || Model.HasDatabase || Model.HasSchema)
                     {
                         <span class="context-breadcrumb-separator">›</span>
                     }

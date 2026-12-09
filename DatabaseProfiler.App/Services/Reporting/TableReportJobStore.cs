@@ -23,9 +23,14 @@ public sealed class TableReportJobStore
     private readonly string _artifactsDirectory;
     private readonly string _jobsDirectory;
     private readonly TableReportJobStoreOptions _options;
+    private readonly ExportRobustnessOptions _exportOptions;
     private readonly object _sync = new();
 
-    public TableReportJobStore(IHostEnvironment environment, IDataProtectionProvider dataProtectionProvider, IOptions<TableReportJobStoreOptions> options)
+    public TableReportJobStore(
+        IHostEnvironment environment,
+        IDataProtectionProvider dataProtectionProvider,
+        IOptions<TableReportJobStoreOptions> options,
+        IOptions<ExportRobustnessOptions> exportOptions)
     {
         _jobsDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "TableReports", "jobs");
         _artifactsDirectory = Path.Combine(environment.ContentRootPath, "App_Data", "TableReports", "artifacts");
@@ -33,6 +38,7 @@ public sealed class TableReportJobStore
         Directory.CreateDirectory(_artifactsDirectory);
         _protector = dataProtectionProvider.CreateProtector(ProtectionsPurpose);
         _options = options.Value;
+        _exportOptions = exportOptions.Value;
 
         LoadJobsFromDisk();
         CleanupExpiredJobs();
@@ -104,10 +110,18 @@ public sealed class TableReportJobStore
             return null;
         }
 
-        return new TableReportExportResult(
-            File.ReadAllBytes(job.ResultFilePath),
-            job.ResultContentType ?? job.Progress.ContentType ?? DefaultContentType,
-            job.ResultFileName ?? job.Progress.FileName ?? $"{job.JobId}.xlsx");
+        ExportArtifactValidator.ValidateFile(
+            job.ResultFilePath,
+            _exportOptions.MaxArtifactBytes,
+            job.ResultContentType ?? job.Progress.ContentType ?? DefaultContentType);
+
+        var content = File.ReadAllBytes(job.ResultFilePath);
+        ExportArtifactValidator.ValidateXlsx(content);
+        var contentType = job.ResultContentType ?? job.Progress.ContentType ?? DefaultContentType;
+        var fileName = job.ResultFileName ?? job.Progress.FileName ?? $"{job.JobId}.xlsx";
+        ExportArtifactValidator.Validate(content, contentType, fileName, DefaultContentType);
+
+        return new TableReportExportResult(content, contentType, fileName);
     }
 
     public void UpdateProgress(string jobId, TableReportProgressModel progress)
@@ -151,6 +165,16 @@ public sealed class TableReportJobStore
 
             foreach (var job in _jobs.Values.ToArray())
             {
+                if (job.Progress.IsRunning)
+                {
+                    var runningStarted = job.Progress.StartedOnUtc ?? job.Progress.CurrentStageStartedOnUtc;
+                    if (runningStarted.HasValue
+                        && runningStarted.Value.Add(_exportOptions.TableReportRunningTimeout) <= now)
+                    {
+                        Fail(job.JobId, $"Report generation timed out after {_exportOptions.TableReportRunningTimeout.TotalMinutes:0} minutes.");
+                    }
+                }
+
                 if (!ShouldRemove(job, now))
                 {
                     continue;
@@ -178,6 +202,18 @@ public sealed class TableReportJobStore
             if (job is null)
             {
                 return;
+            }
+
+            ExportArtifactValidator.ValidateXlsx(result.Content);
+            ExportArtifactValidator.Validate(
+                result.Content,
+                result.ContentType,
+                result.FileName,
+                DefaultContentType);
+
+            if (result.Content.Length > _exportOptions.MaxArtifactBytes)
+            {
+                throw new InvalidOperationException($"Export artifact exceeds the maximum allowed size of {_exportOptions.MaxArtifactBytes} bytes.");
             }
 
             var artifactPath = GetArtifactPath(jobId);

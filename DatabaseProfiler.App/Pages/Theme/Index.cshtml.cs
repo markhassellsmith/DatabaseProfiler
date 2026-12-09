@@ -14,7 +14,7 @@ public class IndexModel : PageModel
 
     public IActionResult OnPost()
     {
-        if (Enum.TryParse<AppTheme>(Theme, ignoreCase: true, out var theme))
+        if (ThemeSessionState.TryParseTheme(Theme, out var theme))
         {
             HttpContext.SetTheme(theme);
         }

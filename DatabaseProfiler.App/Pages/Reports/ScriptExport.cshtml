@@ -11,8 +11,8 @@
 </div>
 
 <p class="text-muted">
-    Generate a ZIP package of SQL scripts for selected object kinds.
-    The download includes one script file per object, a <strong>COMBINED.sql</strong> file with <strong>GO</strong> separators, and a manifest.
+    Generate a ZIP package of definitions and scripts for selected object kinds.
+    The download includes one file per object, a combined text file, and a manifest.
 </p>
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
@@ -22,25 +22,39 @@
     </div>
 }
 
-<div class="card shadow-sm mb-3">
+<div class="card shadow-sm mb-3 d-none" id="script-export-progress" role="status" aria-live="polite">
+    <div class="card-header d-flex justify-content-between align-items-center gap-2">
+        <span>Generating Script Export</span>
+        <button type="button" class="btn btn-outline-danger btn-sm d-none" id="script-export-cancel" disabled>Cancel</button>
+    </div>
     <div class="card-body">
-        <dl class="row mb-0">
-            <dt class="col-sm-3">Server</dt>
-            <dd class="col-sm-9">@Model.ServerName</dd>
-
-            <dt class="col-sm-3">Database</dt>
-            <dd class="col-sm-9">@Model.DatabaseName</dd>
-        </dl>
+        <div class="progress mb-2" style="height: 1.25rem;">
+            <div class="progress-bar progress-bar-striped progress-bar-animated" id="script-export-progress-bar" role="progressbar" style="width: 5%;">Preparing...</div>
+        </div>
+        <p class="mb-1" id="script-export-status">Preparing selected objects...</p>
+        <p class="mb-0 text-muted small" id="script-export-estimate">Estimated time depends on the number of Access objects and automation availability.</p>
     </div>
 </div>
 
-<form method="post" asp-page-handler="Generate" class="card shadow-sm">
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+
+<form method="post" asp-page-handler="Generate" class="card shadow-sm" id="script-export-form">
     <input type="hidden" asp-for="SelectedDatabaseName" />
-    <div class="card-header">Select objects to export</div>
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>Select individual objects to export, or select all objects.</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-script-export-select-all-objects>Select all objects</button>
+    </div>
     <div class="card-body">
         <p class="text-muted mb-3">
-            Choose the specific tables, views, stored procedures, functions, and user-defined types to include in the ZIP package.
-            The export also includes COMBINED.sql with GO separators.
+            @(Model.IsAccessProvider
+                ? "Choose Tables, Queries, Macros, Modules, Forms, and Reports to include in the Access export package."
+                : "Choose the specific tables, views, stored procedures, functions, and user-defined types to include in the ZIP package.")
         </p>
 
         <div class="accordion script-export-accordion" id="script-export-accordion">
@@ -93,6 +107,8 @@
                 </div>
             </div>
 
+            @if (!Model.IsAccessProvider)
+            {
             <div class="accordion-item">
                 <h2 class="accordion-header" id="script-export-views-heading">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#script-export-views-collapse" aria-expanded="false" aria-controls="script-export-views-collapse">
@@ -129,7 +145,10 @@
                     </div>
                 </div>
             </div>
+            }
 
+            @if (!Model.IsAccessProvider)
+            {
             <div class="accordion-item">
                 <h2 class="accordion-header" id="script-export-sprocs-heading">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#script-export-sprocs-collapse" aria-expanded="false" aria-controls="script-export-sprocs-collapse">
@@ -172,7 +191,10 @@
                     </div>
                 </div>
             </div>
+            }
 
+            @if (!Model.IsAccessProvider)
+            {
             <div class="accordion-item">
                 <h2 class="accordion-header" id="script-export-functions-heading">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#script-export-functions-collapse" aria-expanded="false" aria-controls="script-export-functions-collapse">
@@ -209,7 +231,10 @@
                     </div>
                 </div>
             </div>
+            }
 
+            @if (!Model.IsAccessProvider)
+            {
             <div class="accordion-item">
                 <h2 class="accordion-header" id="script-export-types-heading">
                     <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#script-export-types-collapse" aria-expanded="false" aria-controls="script-export-types-collapse">
@@ -254,10 +279,62 @@
                     </div>
                 </div>
             </div>
+            }
+
+            @if (Model.IsAccessProvider)
+            {
+                var accessSections = new[]
+                {
+                    new { Title = "Queries", Kind = "Query", Items = (IReadOnlyList<DatabaseProfiler.App.Models.SchemaObjectEntryModel>)Model.Browser.Views },
+                    new { Title = "Macros", Kind = "Macro", Items = (IReadOnlyList<DatabaseProfiler.App.Models.SchemaObjectEntryModel>)Model.Browser.Functions },
+                    new { Title = "Modules", Kind = "Module", Items = (IReadOnlyList<DatabaseProfiler.App.Models.SchemaObjectEntryModel>)Model.Browser.StoredProcedures },
+                    new { Title = "Forms", Kind = "Form", Items = (IReadOnlyList<DatabaseProfiler.App.Models.SchemaObjectEntryModel>)Model.Browser.AccessForms },
+                    new { Title = "Reports", Kind = "Report", Items = (IReadOnlyList<DatabaseProfiler.App.Models.SchemaObjectEntryModel>)Model.Browser.AccessReports }
+                };
+
+                foreach (var accessSection in accessSections)
+                {
+                    var collapseId = $"script-export-access-{accessSection.Kind.ToLowerInvariant()}-collapse";
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId" aria-expanded="false" aria-controls="@collapseId">
+                                @accessSection.Title (@accessSection.Items.Count)
+                            </button>
+                        </h2>
+                        <div id="@collapseId" class="accordion-collapse collapse">
+                            <div class="accordion-body p-0">
+                                @if (accessSection.Items.Count == 0)
+                                {
+                                    <div class="p-3 text-muted">No @accessSection.Title.ToLowerInvariant() were found.</div>
+                                }
+                                else
+                                {
+                                    <table class="table table-sm table-hover mb-0 align-middle">
+                                        <tbody>
+                                            @foreach (var item in accessSection.Items)
+                                            {
+                                                var selectionValue = Model.CreateObjectSelectionValue(accessSection.Kind, item.SchemaName, item.Name);
+                                                <tr>
+                                                    <td style="width: 2rem;">
+                                                        <input class="form-check-input" type="checkbox" name="SelectedObjectValues" value="@selectionValue" @(Model.IsSelected(selectionValue) ? "checked=\"checked\"" : null) />
+                                                    </td>
+                                                    <td>@item.DisplayName</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
         </div>
 
         <div class="text-muted small mt-3">
-            Each scripted object is written as its own .sql file. The combined script is ordered and separated with GO statements for easy execution in SSMS.
+            @(Model.IsAccessProvider
+                ? "Each selected Access object is written to a provider-specific export folder. SQL queries and table definitions are combined for easy reference."
+                : "Each scripted object is written as its own .sql file. The combined script is ordered and separated with GO statements for easy execution in SSMS.")
         </div>
     </div>
     <div class="card-footer d-flex flex-wrap gap-2">
@@ -268,8 +345,149 @@
 @section Scripts {
     <script>
         (() => {
+            const exportForm = document.getElementById('script-export-form');
+            const progressCard = document.getElementById('script-export-progress');
+            const progressBar = document.getElementById('script-export-progress-bar');
+            const progressStatus = document.getElementById('script-export-status');
+            const progressEstimate = document.getElementById('script-export-estimate');
+            const cancelButton = document.getElementById('script-export-cancel');
+            let activeController = null;
+
+            const setCancelAvailability = (isActive) => {
+                if (!(cancelButton instanceof HTMLButtonElement)) {
+                    return;
+                }
+
+                cancelButton.disabled = !isActive;
+                cancelButton.classList.toggle('d-none', !isActive);
+            };
+
+            setCancelAvailability(false);
+
+            if (exportForm instanceof HTMLFormElement) {
+                exportForm.addEventListener('submit', async (event) => {
+                    event.preventDefault();
+
+                    const selectedCount = exportForm.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]:checked').length;
+                    if (selectedCount === 0) {
+                        return;
+                    }
+
+                    activeController = new AbortController();
+                    setCancelAvailability(true);
+                    updateDownloadButtonState();
+                    const startedAt = Date.now();
+                    const submitButton = exportForm.querySelector('[data-script-export-download]');
+                    if (submitButton instanceof HTMLButtonElement) {
+                        submitButton.textContent = 'Generating...';
+                    }
+
+                    progressCard?.classList.remove('d-none');
+                    progressBar?.setAttribute('aria-valuenow', '5');
+                    if (progressBar instanceof HTMLElement) {
+                        progressBar.style.width = '5%';
+                        progressBar.textContent = 'Preparing...';
+                    }
+                    if (progressStatus instanceof HTMLElement) {
+                        progressStatus.textContent = `Preparing ${selectedCount} selected object${selectedCount === 1 ? '' : 's'}...`;
+                    }
+
+                    const progressTimer = window.setInterval(() => {
+                        const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
+                        if (progressEstimate instanceof HTMLElement) {
+                            progressEstimate.textContent = `Elapsed time: ${elapsedSeconds} second${elapsedSeconds === 1 ? '' : 's'}. The export may take several minutes for large Access databases.`;
+                        }
+                        if (progressBar instanceof HTMLElement) {
+                            const current = Number(progressBar.getAttribute('aria-valuenow') || '5');
+                            const next = Math.min(90, current + 5);
+                            progressBar.setAttribute('aria-valuenow', next.toString());
+                            progressBar.style.width = `${next}%`;
+                            progressBar.textContent = 'Exporting...';
+                        }
+                    }, 5000);
+
+                    try {
+                        const response = await fetch(exportForm.action, {
+                            method: 'POST',
+                            body: new FormData(exportForm),
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                            signal: activeController.signal
+                        });
+
+                        if (!response.ok) {
+                            const message = await response.text();
+                            throw new Error(message || `Script export failed (${response.status}).`);
+                        }
+
+                        const contentType = response.headers.get('Content-Type') || '';
+                        if (!contentType.toLowerCase().includes('application/zip')) {
+                            const message = await response.text();
+                            throw new Error(message || 'The server returned an unexpected response instead of a ZIP package.');
+                        }
+
+                        const disposition = response.headers.get('Content-Disposition') || '';
+                        const fileMatch = disposition.match(/filename[^;]*=(?:"([^"]+)"|([^;]+))/i);
+                        const fileName = (fileMatch?.[1] || fileMatch?.[2] || 'DatabaseProfiler_ScriptExport.zip').trim();
+                        const blob = await response.blob();
+                        const downloadUrl = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = downloadUrl;
+                        link.download = fileName;
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        URL.revokeObjectURL(downloadUrl);
+
+                        if (progressStatus instanceof HTMLElement) {
+                            progressStatus.textContent = 'Script export completed. The download should begin automatically.';
+                        }
+                        if (progressBar instanceof HTMLElement) {
+                            progressBar.setAttribute('aria-valuenow', '100');
+                            progressBar.style.width = '100%';
+                            progressBar.textContent = 'Complete';
+                            progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
+                        }
+                    }
+                    catch (error) {
+                        if (activeController.signal.aborted) {
+                            if (progressStatus instanceof HTMLElement) {
+                                progressStatus.textContent = 'Script export canceled.';
+                            }
+                            if (progressEstimate instanceof HTMLElement) {
+                                progressEstimate.textContent = 'No export will be downloaded.';
+                            }
+                        }
+                        else {
+                            if (progressStatus instanceof HTMLElement) {
+                                progressStatus.textContent = error instanceof Error ? error.message : 'Script export failed.';
+                            }
+                        }
+                        if (progressBar instanceof HTMLElement) {
+                            progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
+                        }
+                    }
+                    finally {
+                        window.clearInterval(progressTimer);
+                        activeController = null;
+                        setCancelAvailability(false);
+                        if (submitButton instanceof HTMLButtonElement) {
+                            submitButton.textContent = 'Download ZIP package';
+                        }
+
+                        updateDownloadButtonState();
+                    }
+                });
+            }
+
+            cancelButton?.addEventListener('click', () => {
+                activeController?.abort();
+                setCancelAvailability(false);
+            });
+
             const selectStates = new Map();
             const clearStates = new Map();
+            let allObjectsCachedState = null;
+            const allObjectsButton = document.querySelector('[data-script-export-select-all-objects]');
             const downloadButton = document.querySelector('[data-script-export-download]');
 
             const getSectionCheckboxes = (targetSelector) => {
@@ -297,6 +515,18 @@
                 });
             };
 
+            const getAllObjectCheckboxes = () => Array.from(document.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]'))
+                .filter((checkbox) => checkbox instanceof HTMLInputElement);
+
+            const captureAllObjectState = () => getAllObjectCheckboxes().map((checkbox) => checkbox.checked);
+
+            const restoreAllObjectState = (checkedStates) => {
+                const checkboxes = getAllObjectCheckboxes();
+                checkboxes.forEach((checkbox, index) => {
+                    checkbox.checked = checkedStates[index] === true;
+                });
+            };
+
             const setButtonLabel = (button, label) => {
                 button.textContent = label;
             };
@@ -307,7 +537,8 @@
                 }
 
                 const hasSelectedObjects = document.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]:checked').length > 0;
-                downloadButton.disabled = !hasSelectedObjects;
+                const isExportActive = activeController !== null;
+                downloadButton.disabled = isExportActive || !hasSelectedObjects;
             };
 
             document.querySelectorAll('[data-script-export-toggle-all]').forEach((button) => {
@@ -367,6 +598,27 @@
                     updateDownloadButtonState();
                 });
             });
+
+            if (allObjectsButton instanceof HTMLButtonElement) {
+                allObjectsButton.textContent = 'Select all objects';
+
+                allObjectsButton.addEventListener('click', () => {
+                    if (allObjectsCachedState) {
+                        restoreAllObjectState(allObjectsCachedState);
+                        allObjectsCachedState = null;
+                        allObjectsButton.textContent = 'Select all objects';
+                        updateDownloadButtonState();
+                        return;
+                    }
+
+                    allObjectsCachedState = captureAllObjectState();
+                    getAllObjectCheckboxes().forEach((checkbox) => {
+                        checkbox.checked = true;
+                    });
+                    allObjectsButton.textContent = 'Restore original';
+                    updateDownloadButtonState();
+                });
+            }
 
             document.querySelectorAll('input[type="checkbox"][name="SelectedObjectValues"]').forEach((checkbox) => {
                 if (checkbox instanceof HTMLInputElement) {

@@ -9,4 +9,6 @@ public sealed class SchemaObjectEntryModel
     public string Name { get; set; } = string.Empty;
 
     public string SchemaName { get; set; } = string.Empty;
+
+    public bool ScriptAvailable { get; set; } = true;
 }

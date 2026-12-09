@@ -45,6 +45,10 @@ public sealed class SchemaBrowserViewModel
     public IReadOnlyList<UserDefinedTypeModel> UserDefinedTypes { get; set; } = [];
 
     public int UserDefinedTypeCount { get; set; }
+
+    public IReadOnlyList<SchemaObjectEntryModel> AccessForms { get; set; } = [];
+
+    public IReadOnlyList<SchemaObjectEntryModel> AccessReports { get; set; } = [];
 }
 
 public sealed class SchemaColumnModel
@@ -61,6 +65,10 @@ public sealed class SchemaColumnModel
     public string? SchemaName { get; set; }
 
     public string? TableName { get; set; }
+
+    public string? UdtSchemaName { get; set; }
+
+    public string? UdtName { get; set; }
 
     // Data Type Attributes
     public int? MaxLength { get; set; }

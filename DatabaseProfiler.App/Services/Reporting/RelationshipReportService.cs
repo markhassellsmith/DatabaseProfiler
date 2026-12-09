@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Xml;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Models.Reporting;
 using DocumentFormat.OpenXml;
@@ -12,10 +13,10 @@ public sealed class RelationshipReportService
     private const string ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
     // Style indices (matching TableReportService pattern)
-    private const uint TitleStyleIndex = 0;
-    private const uint HeaderStyleIndex = 1;
-    private const uint BoldTextStyleIndex = 2;
-    private const uint BandedRowStyleIndex = 3;
+    private const uint TitleStyleIndex = 1;
+    private const uint HeaderStyleIndex = 2;
+    private const uint BoldTextStyleIndex = 3;
+    private const uint BandedRowStyleIndex = 4;
 
     public TableReportExportResult GenerateExcelReport(
         RelationshipBrowserViewModel viewModel,
@@ -27,6 +28,8 @@ public sealed class RelationshipReportService
         var bytes = CreateWorkbook(viewModel, serverName, databaseName);
         var fileName = CreateFileName(serverName, databaseName);
 
+        ExportArtifactValidator.Validate(bytes, ContentType, fileName, ContentType);
+        ExportArtifactValidator.ValidateXlsx(bytes);
         return new TableReportExportResult(bytes, ContentType, fileName);
     }
 
@@ -63,6 +66,11 @@ public sealed class RelationshipReportService
             {
                 var sheetId = explicitRelationships.Any() ? 2u : 1u;
                 AddSuggestedSheet(workbookPart, sheets, suggestedRelationships, serverName, databaseName, sheetId);
+            }
+
+            if (!explicitRelationships.Any() && !suggestedRelationships.Any())
+            {
+                AddNoRelationshipsSheet(workbookPart, sheets, serverName, databaseName, 1u);
             }
 
             workbookPart.Workbook.Save();
@@ -250,12 +258,44 @@ public sealed class RelationshipReportService
         sheets.Append(sheet);
     }
 
+    private static void AddNoRelationshipsSheet(
+        WorkbookPart workbookPart,
+        Sheets sheets,
+        string serverName,
+        string databaseName,
+        uint sheetId)
+    {
+        var sheetPart = workbookPart.AddNewPart<WorksheetPart>();
+        var sheetData = new SheetData();
+        sheetPart.Worksheet = new Worksheet(sheetData);
+
+        AppendTitleRow(sheetData, 1U, "Relationships", TitleStyleIndex);
+        AppendTextRow(sheetData, BoldTextStyleIndex,
+            "Server", serverName,
+            "Database", databaseName,
+            "Generated", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+        AppendEmptyRow(sheetData);
+        AppendTextRow(sheetData, null, "No relationships matched the selected filters.");
+
+        var columns = new Columns();
+        columns.Append(new Column { Min = 1, Max = 1, Width = 60, CustomWidth = true });
+        sheetPart.Worksheet.InsertBefore(columns, sheetData);
+
+        var sheet = new Sheet
+        {
+            Id = workbookPart.GetIdOfPart(sheetPart),
+            SheetId = sheetId,
+            Name = "Relationships"
+        };
+        sheets.Append(sheet);
+    }
+
     private static string CreateFileName(string serverName, string databaseName)
     {
-        var timestamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-        var safeServerName = string.Join("_", serverName.Split(Path.GetInvalidFileNameChars()));
-        var safeDatabaseName = string.Join("_", databaseName.Split(Path.GetInvalidFileNameChars()));
-        return $"Relationships_{safeServerName}_{safeDatabaseName}_{timestamp}.xlsx";
+        return ExcelExportFileName.Create(
+            serverName,
+            databaseName,
+            "Relationships");
     }
 
     // Helper methods (matching TableReportService pattern)
@@ -265,31 +305,44 @@ public sealed class RelationshipReportService
         stylesPart.Stylesheet = new Stylesheet();
 
         // Fonts
-        var fonts = new Fonts { Count = 3 };
-        fonts.Append(new Font()); // 0 - Default
-        fonts.Append(new Font(new Bold(), new FontSize { Val = 14 })); // 1 - Title
-        fonts.Append(new Font(new Bold())); // 2 - Bold
+        var fonts = new Fonts { Count = 4 };
+        fonts.Append(new Font(new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 16 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 11 }, new Color { Rgb = ExcelStylePalette.White }));
+        fonts.Append(new Font(new Bold(), new FontName { Val = "Calibri" }, new FontSize { Val = 10 }, new Color { Rgb = ExcelStylePalette.TextDark }));
 
         // Fills
-        var fills = new Fills { Count = 3 };
-        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None })); // 0 - Default
-        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 })); // 1 - Gray
-        fills.Append(new Fill(new PatternFill // 2 - Light blue for banding
-        {
-            PatternType = PatternValues.Solid,
-            ForegroundColor = new ForegroundColor { Rgb = "FFE7F3FF" }
-        }));
+        var fills = new Fills { Count = 5 };
+        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.None }));
+        fills.Append(new Fill(new PatternFill { PatternType = PatternValues.Gray125 }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.HeaderBlue },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.DarkNavy },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
+        fills.Append(new Fill(new PatternFill(
+            new ForegroundColor { Rgb = ExcelStylePalette.LightBand },
+            new BackgroundColor { Indexed = 64 }) { PatternType = PatternValues.Solid }));
 
         // Borders
-        var borders = new Borders { Count = 1 };
+        var borders = new Borders { Count = 2 };
         borders.Append(new Border());
+        borders.Append(new Border
+        {
+            LeftBorder = new LeftBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            RightBorder = new RightBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            TopBorder = new TopBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin },
+            BottomBorder = new BottomBorder(new Color { Rgb = ExcelStylePalette.BorderGray }) { Style = BorderStyleValues.Thin }
+        });
 
         // Cell formats
-        var cellFormats = new CellFormats { Count = 4 };
-        cellFormats.Append(new CellFormat()); // 0 - Title (bold, large)
-        cellFormats.Append(new CellFormat { FontId = 1, ApplyFont = true }); // 1 - Header
-        cellFormats.Append(new CellFormat { FontId = 2, ApplyFont = true }); // 2 - Bold text
-        cellFormats.Append(new CellFormat { FillId = 2, ApplyFill = true }); // 3 - Banded row
+        var cellFormats = new CellFormats { Count = 5 };
+        cellFormats.Append(new CellFormat());
+        cellFormats.Append(new CellFormat { FontId = 1, FillId = 3, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true, ApplyAlignment = true, Alignment = new Alignment { Vertical = VerticalAlignmentValues.Center } });
+        cellFormats.Append(new CellFormat { FontId = 2, FillId = 2, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true, ApplyAlignment = true, Alignment = new Alignment { Vertical = VerticalAlignmentValues.Center, WrapText = true } });
+        cellFormats.Append(new CellFormat { FontId = 3, BorderId = 1, ApplyFont = true, ApplyBorder = true });
+        cellFormats.Append(new CellFormat { FontId = 0, FillId = 4, BorderId = 1, ApplyFont = true, ApplyFill = true, ApplyBorder = true });
 
         stylesPart.Stylesheet.Fonts = fonts;
         stylesPart.Stylesheet.Fills = fills;
@@ -335,7 +388,7 @@ public sealed class RelationshipReportService
         var cell = new Cell
         {
             DataType = CellValues.InlineString,
-            InlineString = new InlineString(new Text(text))
+            InlineString = new InlineString(new Text(SanitizeCellText(text)))
         };
 
         if (styleIndex.HasValue)
@@ -344,5 +397,16 @@ public sealed class RelationshipReportService
         }
 
         return cell;
+    }
+
+    private static string SanitizeCellText(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return string.Empty;
+        }
+
+        var sanitized = value.Where(XmlConvert.IsXmlChar).ToArray();
+        return new string(sanitized);
     }
 }

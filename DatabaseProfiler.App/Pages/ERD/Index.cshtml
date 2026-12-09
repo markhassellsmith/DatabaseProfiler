@@ -1,10 +1,10 @@
 @page
 @model DatabaseProfiler.App.Pages.ERD.IndexModel
 @{
-    ViewData["Title"] = "Entity-Relationship Diagram Export";
+    ViewData["Title"] = "ERD Diagram";
 }
 
-<h1>Entity-Relationship Diagram Export</h1>
+<h1>ERD Diagram</h1>
 
 <div class="mb-3">
     <a asp-page="/Reports/Index" class="btn btn-outline-secondary btn-sm">← Back to Reports</a>
@@ -12,93 +12,31 @@
 
 @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
 {
-    var alertClass = Model.StatusMessage.StartsWith("✅") ? "alert-success" : "alert-info";
+    var alertClass = Model.StatusMessage.StartsWith("✅", StringComparison.Ordinal) ? "alert-success" : "alert-info";
     <div class="alert @alertClass" role="alert">
         @Model.StatusMessage
     </div>
-
-    @* Show download buttons if "Both" format was selected and files are ready *@
-    @if (Model.StatusMessage.StartsWith("✅") && Model.ExportFormat == "Both")
-    {
-        <div class="card shadow-sm mb-3">
-            <div class="card-header">Download Files</div>
-            <div class="card-body">
-                <div class="d-flex gap-2 flex-wrap">
-                    <a asp-page-handler="DownloadSql" class="btn btn-primary">
-                        📥 Download SQL DDL (.sql)
-                    </a>
-                    <a asp-page-handler="DownloadMermaid" class="btn btn-primary">
-                        📥 Download Mermaid (.md)
-                    </a>
-                </div>
-                <div class="mt-2 text-muted small">
-                    <strong>SQL DDL:</strong> Import into Microsoft Visio (Database → Reverse Engineer)<br>
-                    <strong>Mermaid:</strong> View in VS Code, GitHub, or at <a href="https://mermaid.live" target="_blank">mermaid.live</a>
-                </div>
-            </div>
-        </div>
-    }
 }
 
+<div class="erd-page-content">
 <div class="alert alert-info" role="alert">
-    <strong>📊 Generate Entity-Relationship Diagrams</strong><br>
-    Select tables to include in the diagram. You can generate:
-    <ul class="mb-0 mt-2">
-        <li><strong>SQL DDL:</strong> Import into Microsoft Visio Professional (Database → Reverse Engineer)</li>
-        <li><strong>Mermaid:</strong> View in VS Code, GitHub, or any markdown viewer with Mermaid support</li>
-        <li><strong>Both:</strong> Download both formats for maximum compatibility</li>
-    </ul>
+    <strong>Build and preview a visual ERD.</strong>
 </div>
 
-<form method="post" asp-page-handler="Export">
+<div id="erd-schema-selection-panel">
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get" class="mb-3">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+</div>
+
+<form method="post" id="erd-diagram-form">
     <input type="hidden" asp-for="SelectedDatabaseName" />
 
-    <div class="card shadow-sm mb-3">
-        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span>Select Tables</span>
-            <div class="btn-group btn-group-sm" role="group" aria-label="Table selection controls">
-                <button type="button" class="btn btn-outline-secondary" id="check-all-tables">Check all</button>
-                <button type="button" class="btn btn-outline-secondary" id="uncheck-all-tables">Uncheck all</button>
-            </div>
-        </div>
-
-        <div class="table-responsive">
-            <table class="table table-sm mb-0 align-middle">
-                <thead>
-                    <tr>
-                        <th style="width: 2.5rem;">
-                            <input type="checkbox" id="select-all-tables" aria-label="Select all tables" />
-                        </th>
-                        <th>Table</th>
-                        <th class="text-end">Rows</th>
-                        <th class="text-end">Columns</th>
-                        <th>PK</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var table in Model.AvailableTables)
-                    {
-                        <tr>
-                            <td>
-                                <input class="form-check-input table-checkbox"
-                                       type="checkbox"
-                                       name="SelectedTableIds"
-                                       value="@table.SelectionValue"
-                                       checked="@(Model.SelectedTableIds.Contains(table.SelectionValue, StringComparer.OrdinalIgnoreCase))" />
-                            </td>
-                            <td>
-                                <span class="fw-semibold">@table.Name</span>
-                                <div class="text-muted small">@table.SchemaName</div>
-                            </td>
-                            <td class="text-end">@table.RowCount.ToString("N0")</td>
-                            <td class="text-end">@table.ColumnCount</td>
-                            <td>@(table.HasPrimaryKey ? "Yes" : "No")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
-    </div>
+    <partial name="_ErdTableSelection" model="Model" />
 
     <div class="card shadow-sm mb-3">
         <div class="card-header">Relationship Options</div>
@@ -107,85 +45,1812 @@
                 <input class="form-check-input" type="checkbox" asp-for="IncludeExplicitFKs" id="includeExplicitFKs" />
                 <label class="form-check-label" for="includeExplicitFKs">
                     <strong>Include explicit foreign keys</strong>
-                    <div class="text-muted small">Show actual FK constraints defined in the database</div>
+                    <div class="text-muted small">Use real FK constraints discovered from metadata.</div>
                 </label>
             </div>
             <div class="form-check mt-2">
                 <input class="form-check-input" type="checkbox" asp-for="IncludeSuggestedRelationships" id="includeSuggestedRelationships" />
                 <label class="form-check-label" for="includeSuggestedRelationships">
                     <strong>Include suggested relationships</strong>
-                    <div class="text-muted small">Show inferred relationships based on naming patterns (e.g., CustomerID → Customer)</div>
+                    <div class="text-muted small">Include inferred links based on naming patterns and confidence.</div>
                 </label>
+            </div>
+            <div class="text-muted small mt-3">
+                Available in current schema scope: <strong>@Model.AvailableRelationshipCount</strong> relationships
+                (<strong>@Model.AvailableExplicitRelationshipCount</strong> explicit, <strong>@Model.AvailableSuggestedRelationshipCount</strong> suggested)
             </div>
         </div>
     </div>
 
-    <div class="card shadow-sm mb-3">
-        <div class="card-header">Export Format</div>
+    <div class="card shadow-sm mb-3" id="erd-print-scope">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span>Diagram Preview</span>
+            <div class="btn-group btn-group-sm erd-mode-switch" role="group" aria-label="Diagram control mode">
+                <button type="button" class="btn btn-outline-secondary active" data-erd-mode-target="view" aria-pressed="true">View</button>
+                <button type="button" class="btn btn-outline-secondary" data-erd-mode-target="arrange" aria-pressed="false">Arrange</button>
+                <button type="button" class="btn btn-outline-secondary" data-erd-mode-target="output" aria-pressed="false">Output</button>
+            </div>
+        </div>
         <div class="card-body">
-            <div class="form-check">
-                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="Both" id="formatBoth" checked />
-                <label class="form-check-label" for="formatBoth">
-                    <strong>Both (SQL DDL + Mermaid)</strong>
-                    <div class="text-muted small">Downloads both files for maximum compatibility</div>
-                </label>
+            <div class="erd-control-shell mb-3" aria-label="Diagram controls">
+                <section class="erd-control-panel" data-erd-mode-panel="view" aria-label="View controls">
+                    <div class="erd-control-row">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-render-button">Render Diagram</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-zoom-out" aria-label="Zoom out diagram">Zoom -</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-zoom-in" aria-label="Zoom in diagram">Zoom +</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-fit-view">Fit view</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-reset-view">Reset view</button>
+                    </div>
+                    <p class="small text-muted mb-0">Use this mode while reviewing and re-rendering the diagram.</p>
+                </section>
+
+                <section class="erd-control-panel d-none" data-erd-mode-panel="arrange" aria-label="Arrange controls">
+                    <div class="erd-control-row erd-control-row-wrap">
+                        <label class="small mb-0" for="erd-layout-mode">Layout</label>
+                        <select id="erd-layout-mode" class="form-select form-select-sm erd-control-select" aria-label="Layout mode">
+                            <option value="auto">Auto</option>
+                            <option value="top-down">Top-down</option>
+                            <option value="left-to-right">Left-to-right</option>
+                            <option value="manual">Manual</option>
+                        </select>
+                        <label class="small mb-0" for="erd-spacing-mode">Spacing</label>
+                        <select id="erd-spacing-mode" class="form-select form-select-sm erd-control-select" aria-label="Spacing mode">
+                            <option value="compact">Compact</option>
+                            <option value="normal" selected>Normal</option>
+                            <option value="spacious">Spacious</option>
+                        </select>
+                        <label class="small mb-0" for="erd-font-mode">Font</label>
+                        <select id="erd-font-mode" class="form-select form-select-sm erd-control-select" aria-label="Font size mode">
+                            <option value="small">Small</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="large">Large</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-save-layout">Save layout</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-reload-layout">Reload saved</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-reset-saved-layout">Reset saved</button>
+                    </div>
+                    <div class="erd-control-row erd-control-row-wrap mt-2">
+                        <label class="small mb-0" for="erd-annotation-text">Annotation</label>
+                        <input type="text" id="erd-annotation-text" class="form-control form-control-sm erd-annotation-input" maxlength="240" placeholder="Add a diagram annotation" />
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-annotation-upsert">Add/Update</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-annotation-delete" disabled>Delete selected</button>
+                    </div>
+                </section>
+
+                <section class="erd-control-panel d-none" data-erd-mode-panel="output" aria-label="Output controls">
+                    <div class="erd-control-row erd-control-row-wrap">
+                        <label class="small mb-0" for="erd-print-size">Print size</label>
+                        <select id="erd-print-size" class="form-select form-select-sm erd-control-select">
+                            <option value="A4" selected>A4</option>
+                            <option value="A3">A3</option>
+                            <option value="Letter">Letter</option>
+                            <option value="Legal">Legal</option>
+                            <option value="Tabloid">Tabloid</option>
+                        </select>
+                        <label class="small mb-0" for="erd-print-orientation">Orientation</label>
+                        <select id="erd-print-orientation" class="form-select form-select-sm erd-control-select">
+                            <option value="portrait">Portrait</option>
+                            <option value="landscape" selected>Landscape</option>
+                        </select>
+                        <label class="small mb-0" for="erd-print-scale">Scale</label>
+                        <select id="erd-print-scale" class="form-select form-select-sm erd-control-select">
+                            <option value="1" selected>100%</option>
+                            <option value="0.9">90%</option>
+                            <option value="0.8">80%</option>
+                            <option value="0.7">70%</option>
+                        </select>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-print-button">Print diagram</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-export-svg-button">Export SVG</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="erd-export-png-button">Export PNG</button>
+                    </div>
+                    <p class="small text-muted mb-0">Use this mode for print and export actions after the layout looks right.</p>
+                </section>
             </div>
-            <div class="form-check mt-2">
-                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="SqlDdl" id="formatSql" />
-                <label class="form-check-label" for="formatSql">
-                    <strong>SQL DDL only</strong>
-                    <div class="text-muted small">CREATE TABLE statements with foreign key constraints (for Microsoft Visio import)</div>
-                </label>
+            <div id="erd-diagram-status" class="small text-muted mb-2" role="status" aria-live="polite">
+                Select one or more tables, then click Render Diagram.
             </div>
-            <div class="form-check mt-2">
-                <input class="form-check-input" type="radio" asp-for="ExportFormat" value="Mermaid" id="formatMermaid" />
-                <label class="form-check-label" for="formatMermaid">
-                    <strong>Mermaid only</strong>
-                    <div class="text-muted small">Markdown file with embedded ERD diagram (for GitHub/VS Code/documentation)</div>
-                </label>
+            <div id="erd-large-diagram-warning" class="alert alert-warning py-2 px-3 mb-2 d-none" role="alert" aria-live="polite"></div>
+            <div class="small text-muted mb-2" id="erd-diagram-help">
+                Suggested relationships are dashed lines (non-color cue). Use arrow keys to pan, +/- to zoom, and R to render.
             </div>
+            <div class="erd-legend mb-2" aria-label="Diagram legend">
+                <span class="erd-legend-item"><span class="erd-legend-line erd-legend-line-explicit" aria-hidden="true"></span>Explicit relationship</span>
+                <span class="erd-legend-item"><span class="erd-legend-line erd-legend-line-suggested" aria-hidden="true"></span>Suggested relationship</span>
+                <span class="erd-legend-item"><span class="erd-legend-box" aria-hidden="true"></span>Table node</span>
+            </div>
+            <div class="erd-diagram-viewport" id="erd-diagram-viewport" tabindex="0" role="region" aria-label="ERD preview viewport" aria-describedby="erd-diagram-help">
+                <svg id="erd-diagram-svg" class="erd-diagram-svg" role="img" aria-label="Entity relationship diagram preview"></svg>
+            </div>
+            <div id="erd-print-pages" class="erd-print-pages" aria-hidden="true"></div>
         </div>
     </div>
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div class="text-muted small">
-            📁 Files will be named: <code>DatabaseName_ERD_yyyyMMdd_HHmmss.{sql|md}</code>
-        </div>
-        <button type="submit" class="btn btn-primary btn-lg">
-            📥 Generate ERD
-        </button>
-    </div>
 </form>
+</div>
+
+<script type="application/json" id="erd-diagram-payload">@Html.Raw(Model.DiagramPayloadJson)</script>
+<script type="application/json" id="erd-saved-layout-payload">@Html.Raw(Model.SavedLayoutStateJson)</script>
+<script src="~/js/erd-print-pagination.js" asp-append-version="true"></script>
 
 <script>
     (() => {
+        const payloadElement = document.getElementById('erd-diagram-payload');
+        const savedLayoutPayloadElement = document.getElementById('erd-saved-layout-payload');
+        const tableBody = document.getElementById('erd-table-body');
+        const tableSearch = document.getElementById('table-search');
         const selectAll = document.getElementById('select-all-tables');
         const checkAll = document.getElementById('check-all-tables');
         const uncheckAll = document.getElementById('uncheck-all-tables');
-        const checkboxes = () => Array.from(document.querySelectorAll('.table-checkbox'));
+        const selectedSummary = document.getElementById('selected-table-summary');
+        const includeExplicit = document.getElementById('includeExplicitFKs');
+        const includeSuggested = document.getElementById('includeSuggestedRelationships');
+        const renderButton = document.getElementById('erd-render-button');
+        const saveLayoutButton = document.getElementById('erd-save-layout');
+        const reloadLayoutButton = document.getElementById('erd-reload-layout');
+        const resetSavedLayoutButton = document.getElementById('erd-reset-saved-layout');
+        const diagramStatus = document.getElementById('erd-diagram-status');
+        const largeDiagramWarning = document.getElementById('erd-large-diagram-warning');
+        const viewport = document.getElementById('erd-diagram-viewport');
+        const svg = document.getElementById('erd-diagram-svg');
+        const layoutMode = document.getElementById('erd-layout-mode');
+        const spacingMode = document.getElementById('erd-spacing-mode');
+        const fontMode = document.getElementById('erd-font-mode');
+        const zoomOutButton = document.getElementById('erd-zoom-out');
+        const zoomInButton = document.getElementById('erd-zoom-in');
+        const fitView = document.getElementById('erd-fit-view');
+        const resetView = document.getElementById('erd-reset-view');
+        const printButton = document.getElementById('erd-print-button');
+        const exportSvgButton = document.getElementById('erd-export-svg-button');
+        const exportPngButton = document.getElementById('erd-export-png-button');
+        const printPages = document.getElementById('erd-print-pages');
+        const printSize = document.getElementById('erd-print-size');
+        const printOrientation = document.getElementById('erd-print-orientation');
+        const printScale = document.getElementById('erd-print-scale');
+        const annotationText = document.getElementById('erd-annotation-text');
+        const annotationUpsertButton = document.getElementById('erd-annotation-upsert');
+        const annotationDeleteButton = document.getElementById('erd-annotation-delete');
+        const antiForgeryTokenInput = document.querySelector('#erd-diagram-form input[name="__RequestVerificationToken"]');
+        const printPaginationHelper = window.dpErdPrintPagination;
+        const modeButtons = Array.from(document.querySelectorAll('[data-erd-mode-target]'));
+        const modePanels = Array.from(document.querySelectorAll('[data-erd-mode-panel]'));
 
-        const syncSelectAllState = () => {
-            const items = checkboxes();
-            if (items.length === 0) {
-                selectAll.checked = false;
-                selectAll.indeterminate = false;
+        if (!(payloadElement instanceof HTMLScriptElement) || !(svg instanceof SVGSVGElement) || !(tableBody instanceof HTMLElement)) {
+            return;
+        }
+
+        let payload = null;
+        try {
+            payload = JSON.parse(payloadElement.textContent || 'null');
+        } catch {
+            payload = null;
+        }
+
+        let savedLayoutState = null;
+        if (savedLayoutPayloadElement instanceof HTMLScriptElement) {
+            try {
+                savedLayoutState = JSON.parse(savedLayoutPayloadElement.textContent || 'null');
+            } catch {
+                savedLayoutState = null;
+            }
+        }
+
+        let zoomScale = 1;
+        let isPanning = false;
+        let panStartX = 0;
+        let panStartY = 0;
+        let panStartScrollLeft = 0;
+        let panStartScrollTop = 0;
+        let pendingGraph = { nodes: [], edges: [] };
+        let nodePositionByKey = new Map();
+        let nodeLockByKey = new Map();
+        let annotations = [];
+        let selectedAnnotationKey = null;
+        let draggingNodeKey = null;
+        let draggingAnnotationKey = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let printObjectBounds = [];
+        let contextMenu = null;
+        let contextMenuAnnotationKey = null;
+        let currentDiagramDimensions = { width: 0, height: 0 };
+        const expansionBuffer = 150;
+        const dragExpansionBuffer = 300;
+
+        const createContextMenu = () => {
+            const menu = document.createElement('div');
+            menu.className = 'erd-context-menu hidden';
+            menu.innerHTML = `
+                <div class="erd-context-menu-item" data-action="edit">✏️ Edit</div>
+                <div class="erd-context-menu-item dangerous" data-action="delete">🗑️ Delete</div>
+            `;
+            document.body.appendChild(menu);
+            return menu;
+        };
+
+        const showContextMenu = (menu, x, y, annotationKey) => {
+            if (!menu || !(menu instanceof HTMLElement)) {
                 return;
             }
 
-            const checkedCount = items.filter(x => x.checked).length;
-            selectAll.checked = checkedCount === items.length;
-            selectAll.indeterminate = checkedCount > 0 && checkedCount < items.length;
+            contextMenuAnnotationKey = annotationKey;
+            menu.style.left = `${x}px`;
+            menu.style.top = `${y}px`;
+            menu.classList.remove('hidden');
         };
 
-        const setAll = (checked) => {
-            checkboxes().forEach(cb => cb.checked = checked);
-            syncSelectAllState();
+        const hideContextMenu = (menu) => {
+            if (menu && menu instanceof HTMLElement) {
+                menu.classList.add('hidden');
+            }
+            contextMenuAnnotationKey = null;
         };
 
-        selectAll?.addEventListener('change', () => setAll(selectAll.checked));
-        checkAll?.addEventListener('click', () => setAll(true));
-        uncheckAll?.addEventListener('click', () => setAll(false));
-        checkboxes().forEach(cb => cb.addEventListener('change', syncSelectAllState));
-        syncSelectAllState();
+        const updateAnnotationVisualPosition = (annotationKey, x, y) => {
+            const annotationGroup = svg.querySelector(`g.erd-annotation[data-annotation-key="${annotationKey}"]`);
+            if (!(annotationGroup instanceof SVGGElement)) {
+                return;
+            }
+
+            const annotation = getAnnotationByKey(annotationKey);
+            if (!annotation) {
+                return;
+            }
+
+            const textValue = annotation.text;
+            const width = Math.max(110, Math.min(280, textValue.length * 7.2 + 28));
+            const height = 34;
+            const left = x - width / 2;
+            const top = y - height / 2;
+
+            const box = annotationGroup.querySelector('rect');
+            if (box instanceof SVGRectElement) {
+                box.setAttribute('x', String(left));
+                box.setAttribute('y', String(top));
+            }
+
+            const text = annotationGroup.querySelector('text');
+            if (text instanceof SVGTextElement) {
+                text.setAttribute('x', String(x));
+                text.setAttribute('y', String(y + 4));
+            }
+        };
+
+        const expandCanvasIfNeeded = (nodeOrAnnotationX, nodeOrAnnotationY, isNode = true) => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const fonts = getFontConfig();
+            const nodeRadius = isNode ? Math.max(fonts.boxWidth, fonts.boxHeight) / 2 : 50;
+            const buffer = dragExpansionBuffer;
+            const minX = nodeOrAnnotationX - nodeRadius - buffer;
+            const minY = nodeOrAnnotationY - nodeRadius - buffer;
+            const maxX = nodeOrAnnotationX + nodeRadius + buffer;
+            const maxY = nodeOrAnnotationY + nodeRadius + buffer;
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                return;
+            }
+
+            const parts = viewBox.split(' ');
+            if (parts.length !== 4) {
+                return;
+            }
+
+            const currentWidth = Number(parts[2]);
+            const currentHeight = Number(parts[3]);
+
+            let newWidth = currentWidth;
+            let newHeight = currentHeight;
+            let expanded = false;
+
+            if (maxX > currentWidth) {
+                newWidth = maxX + 100;
+                expanded = true;
+            }
+
+            if (maxY > currentHeight) {
+                newHeight = maxY + 100;
+                expanded = true;
+            }
+
+            if (expanded) {
+                currentDiagramDimensions.width = newWidth;
+                currentDiagramDimensions.height = newHeight;
+                svg.setAttribute('viewBox', `0 0 ${newWidth} ${newHeight}`);
+                svg.setAttribute('width', String(newWidth));
+                svg.setAttribute('height', String(newHeight));
+
+                const background = svg.querySelector('rect');
+                if (background instanceof SVGRectElement) {
+                    background.setAttribute('width', String(newWidth));
+                    background.setAttribute('height', String(newHeight));
+                }
+            }
+        };
+
+        const tableRows = () => Array.from(tableBody.querySelectorAll('tr'));
+        const checkboxes = () => tableRows()
+            .flatMap(row => Array.from(row.querySelectorAll('.table-checkbox')))
+            .filter(cb => cb instanceof HTMLInputElement);
+
+        const visibleRows = () => tableRows().filter(row => row.style.display !== 'none');
+        const visibleCheckboxes = () => visibleRows()
+            .flatMap(row => Array.from(row.querySelectorAll('.table-checkbox')))
+            .filter(cb => cb instanceof HTMLInputElement);
+
+        const selectedCheckboxes = () => checkboxes().filter(cb => cb.checked);
+
+        const setStatus = (message) => {
+            if (diagramStatus instanceof HTMLElement) {
+                diagramStatus.textContent = message;
+            }
+        };
+
+        const applyControlMode = (mode) => {
+            const effectiveMode = ['view', 'arrange', 'output'].includes(mode) ? mode : 'view';
+
+            modeButtons.forEach((button) => {
+                if (!(button instanceof HTMLButtonElement)) {
+                    return;
+                }
+
+                const isActive = button.getAttribute('data-erd-mode-target') === effectiveMode;
+                button.classList.toggle('active', isActive);
+                button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            });
+
+            modePanels.forEach((panel) => {
+                if (!(panel instanceof HTMLElement)) {
+                    return;
+                }
+
+                const isActive = panel.getAttribute('data-erd-mode-panel') === effectiveMode;
+                panel.classList.toggle('d-none', !isActive);
+            });
+        };
+
+        const initializeControlMode = () => {
+            applyControlMode('view');
+        };
+
+        const hideLargeDiagramWarning = () => {
+            if (!(largeDiagramWarning instanceof HTMLElement)) {
+                return;
+            }
+
+            largeDiagramWarning.classList.add('d-none');
+            largeDiagramWarning.textContent = '';
+        };
+
+        const updateLargeDiagramWarning = (nodes, edges, diagramWidth, diagramHeight) => {
+            if (!(largeDiagramWarning instanceof HTMLElement)) {
+                return;
+            }
+
+            const nodeThreshold = 48;
+            const edgeThreshold = 120;
+            const areaThreshold = 3500000;
+            const area = Math.round(diagramWidth * diagramHeight);
+            const warningReasons = [];
+
+            if (nodes >= nodeThreshold) {
+                warningReasons.push(`${nodes} tables`);
+            }
+
+            if (edges >= edgeThreshold) {
+                warningReasons.push(`${edges} relationships`);
+            }
+
+            if (area >= areaThreshold) {
+                warningReasons.push(`canvas area ${area.toLocaleString()} px²`);
+            }
+
+            if (warningReasons.length === 0) {
+                hideLargeDiagramWarning();
+                return;
+            }
+
+            const reasonsText = warningReasons.join(', ');
+            largeDiagramWarning.textContent = `Large diagram detected (${reasonsText}). Consider filtering tables, disabling suggested relationships, or using compact spacing/smaller fonts for faster rendering and cleaner print output.`;
+            largeDiagramWarning.classList.remove('d-none');
+        };
+
+        const syncSelectionSummary = () => {
+            const selectedCount = selectedCheckboxes().length;
+            const visibleCount = visibleCheckboxes().length;
+            const totalCount = checkboxes().length;
+
+            const summaryText = `${selectedCount} selected (${visibleCount} visible / ${totalCount} total)`;
+            if (selectedSummary instanceof HTMLElement) {
+                selectedSummary.textContent = summaryText;
+            }
+
+            if (renderButton instanceof HTMLButtonElement) {
+                renderButton.disabled = selectedCount === 0;
+            }
+
+            if (selectAll instanceof HTMLInputElement) {
+                if (visibleCount === 0) {
+                    selectAll.checked = false;
+                    selectAll.indeterminate = false;
+                } else {
+                    const checkedVisible = visibleCheckboxes().filter(cb => cb.checked).length;
+                    selectAll.checked = checkedVisible === visibleCount;
+                    selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleCount;
+                }
+            }
+        };
+
+        const applySearchFilter = () => {
+            const term = (tableSearch instanceof HTMLInputElement ? tableSearch.value : '').trim().toLowerCase();
+            tableRows().forEach(row => {
+                const value = row.getAttribute('data-table-search') || '';
+                row.style.display = value.includes(term) ? '' : 'none';
+            });
+            syncSelectionSummary();
+        };
+
+        const setFilteredSelection = (checked) => {
+            visibleCheckboxes().forEach(cb => {
+                cb.checked = checked;
+            });
+            syncSelectionSummary();
+        };
+
+        const applyZoom = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const clampedScale = Math.min(2.5, Math.max(0.5, zoomScale));
+            zoomScale = Number(clampedScale.toFixed(2));
+            svg.style.transformOrigin = 'top left';
+            svg.style.transform = `scale(${zoomScale})`;
+        };
+
+        const setZoom = (nextScale) => {
+            zoomScale = nextScale;
+            applyZoom();
+        };
+
+        const zoomIn = () => {
+            setZoom(zoomScale + 0.1);
+            setStatus(`Zoom ${Math.round(zoomScale * 100)}%.`);
+        };
+
+        const zoomOut = () => {
+            setZoom(zoomScale - 0.1);
+            setStatus(`Zoom ${Math.round(zoomScale * 100)}%.`);
+        };
+
+        const createSvgElement = (name) => document.createElementNS('http://www.w3.org/2000/svg', name);
+
+        const clearPaginatedPrintLayout = () => {
+            if (!(printPages instanceof HTMLElement)) {
+                return;
+            }
+
+            printPages.innerHTML = '';
+            printPages.setAttribute('aria-hidden', 'true');
+        };
+
+        const parseViewBoxDimensions = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return null;
+            }
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                return null;
+            }
+
+            const parts = viewBox.split(' ');
+            if (parts.length !== 4) {
+                return null;
+            }
+
+            const width = Number(parts[2]);
+            const height = Number(parts[3]);
+            if (!(width > 0) || !(height > 0)) {
+                return null;
+            }
+
+            return { width, height };
+        };
+
+        const collectPrintableObjectBounds = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return [];
+            }
+
+            const objects = Array.from(svg.querySelectorAll('g.erd-node, g.erd-annotation, text.erd-edge-label'));
+            return objects
+                .map((item) => {
+                    if (!(item instanceof SVGGraphicsElement)) {
+                        return null;
+                    }
+
+                    try {
+                        const bounds = item.getBBox();
+                        if (!(bounds.height > 0)) {
+                            return null;
+                        }
+
+                        return {
+                            top: Math.max(0, bounds.y - 6),
+                            bottom: Math.max(0, bounds.y + bounds.height + 6)
+                        };
+                    } catch {
+                        return null;
+                    }
+                })
+                .filter(item => item && item.bottom > item.top)
+                .sort((left, right) => left.top - right.top);
+        };
+
+        const getPointerCoordinates = (event) => {
+            if (!(viewport instanceof HTMLElement)) {
+                return { x: 0, y: 0 };
+            }
+
+            const rect = viewport.getBoundingClientRect();
+            return {
+                x: event.clientX - rect.left + viewport.scrollLeft,
+                y: event.clientY - rect.top + viewport.scrollTop
+            };
+        };
+
+        const getSpacing = () => {
+            switch (spacingMode instanceof HTMLSelectElement ? spacingMode.value : 'normal') {
+                case 'compact':
+                    return { x: 30, y: 22, pad: 24 };
+                case 'spacious':
+                    return { x: 70, y: 44, pad: 48 };
+                default:
+                    return { x: 50, y: 32, pad: 36 };
+            }
+        };
+
+        const getFontConfig = () => {
+            switch (fontMode instanceof HTMLSelectElement ? fontMode.value : 'medium') {
+                case 'small':
+                    return { size: 12, boxWidth: 220, boxHeight: 106 };
+                case 'large':
+                    return { size: 16, boxWidth: 280, boxHeight: 132 };
+                default:
+                    return { size: 14, boxWidth: 250, boxHeight: 118 };
+            }
+        };
+
+        const buildSelectionSet = () => new Set(selectedCheckboxes().map(cb => cb.value));
+
+        const getLayoutMode = () => layoutMode instanceof HTMLSelectElement ? layoutMode.value : 'auto';
+
+        const setLayoutModeValue = (value) => {
+            if (layoutMode instanceof HTMLSelectElement && value) {
+                layoutMode.value = value;
+            }
+        };
+
+        const setSpacingModeValue = (value) => {
+            if (spacingMode instanceof HTMLSelectElement && value) {
+                spacingMode.value = value;
+            }
+        };
+
+        const setFontModeValue = (value) => {
+            if (fontMode instanceof HTMLSelectElement && value) {
+                fontMode.value = value;
+            }
+        };
+
+        const cloneAnnotation = (annotation) => ({
+            annotationKey: String(annotation.annotationKey || ''),
+            text: String(annotation.text || ''),
+            x: Number(annotation.x || 0),
+            y: Number(annotation.y || 0),
+            anchorType: String(annotation.anchorType || 'canvas'),
+            anchorKey: annotation.anchorKey ? String(annotation.anchorKey) : null,
+            styleKey: annotation.styleKey ? String(annotation.styleKey) : null
+        });
+
+        const getSelectedGraph = () => {
+            if (!payload || !Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) {
+                return { nodes: [], edges: [] };
+            }
+
+            const selected = buildSelectionSet();
+            const useExplicit = includeExplicit instanceof HTMLInputElement ? includeExplicit.checked : true;
+            const useSuggested = includeSuggested instanceof HTMLInputElement ? includeSuggested.checked : false;
+
+            const nodes = payload.nodes.filter(node => selected.has(node.selectionValue));
+            const selectedNodeKeys = new Set(nodes.map(node => node.nodeKey));
+            const edges = payload.edges.filter(edge => {
+                if (!selectedNodeKeys.has(edge.fromNodeKey) || !selectedNodeKeys.has(edge.toNodeKey)) {
+                    return false;
+                }
+
+                if (edge.relationshipType === 'explicit') {
+                    return useExplicit;
+                }
+
+                return useSuggested;
+            });
+
+            return {
+                nodes: nodes.map(node => ({ ...node })),
+                edges: edges.map(edge => ({ ...edge }))
+            };
+        };
+
+        const computeNodeAnchor = (source, target, boxWidth, boxHeight) => {
+            const dx = target.x - source.x;
+            const dy = target.y - source.y;
+            const absDx = Math.abs(dx);
+            const absDy = Math.abs(dy);
+
+            if (absDx > absDy) {
+                return {
+                    x: source.x + (dx > 0 ? boxWidth / 2 : -boxWidth / 2),
+                    y: source.y
+                };
+            }
+
+            return {
+                x: source.x,
+                y: source.y + (dy > 0 ? boxHeight / 2 : -boxHeight / 2)
+            };
+        };
+
+        const renderDiagram = () => {
+            if (!(svg instanceof SVGSVGElement) || !(viewport instanceof HTMLElement)) {
+                return;
+            }
+
+            const graph = getSelectedGraph();
+            pendingGraph = graph;
+            const { nodes, edges } = graph;
+            const selectedCount = selectedCheckboxes().length;
+            if (selectedCount === 0) {
+                svg.innerHTML = '';
+                hideLargeDiagramWarning();
+                setStatus('Select one or more tables, then click Render Diagram.');
+                return;
+            }
+
+            const spacing = getSpacing();
+            const fonts = getFontConfig();
+            const viewportWidth = Math.max(900, viewport.clientWidth || 900);
+            const viewportHeight = Math.max(560, viewport.clientHeight || 560);
+
+            const requestedLayout = getLayoutMode();
+            const resolvedLayout = requestedLayout === 'auto'
+                ? (viewportWidth >= viewportHeight ? 'left-to-right' : 'top-down')
+                : requestedLayout;
+
+            const count = Math.max(nodes.length, 1);
+            const columns = resolvedLayout === 'left-to-right'
+                ? Math.max(1, Math.ceil(Math.sqrt(count * 1.4)))
+                : Math.max(1, Math.ceil(Math.sqrt(count)));
+            const rows = Math.max(1, Math.ceil(count / columns));
+
+            const baseWidth = spacing.pad * 2 + columns * fonts.boxWidth + Math.max(0, columns - 1) * spacing.x;
+            const baseHeight = spacing.pad * 2 + rows * fonts.boxHeight + Math.max(0, rows - 1) * spacing.y;
+
+            let diagramWidth = Math.max(viewportWidth, baseWidth + expansionBuffer);
+            let diagramHeight = Math.max(viewportHeight, baseHeight + expansionBuffer);
+
+            if (currentDiagramDimensions.width > diagramWidth) {
+                diagramWidth = currentDiagramDimensions.width;
+            }
+            if (currentDiagramDimensions.height > diagramHeight) {
+                diagramHeight = currentDiagramDimensions.height;
+            }
+
+            currentDiagramDimensions.width = diagramWidth;
+            currentDiagramDimensions.height = diagramHeight;
+
+            updateLargeDiagramWarning(nodes.length, edges.length, diagramWidth, diagramHeight);
+
+            const positions = new Map();
+            nodes.forEach((node, index) => {
+                const savedPosition = nodePositionByKey.get(node.nodeKey);
+                const row = Math.floor(index / columns);
+                const column = index % columns;
+                const defaultX = spacing.pad + column * (fonts.boxWidth + spacing.x) + fonts.boxWidth / 2;
+                const defaultY = spacing.pad + row * (fonts.boxHeight + spacing.y) + fonts.boxHeight / 2;
+
+                const isLocked = nodeLockByKey.get(node.nodeKey) ?? node.isLocked ?? false;
+                const useSavedPosition = resolvedLayout === 'manual' || isLocked;
+                const x = useSavedPosition && savedPosition ? savedPosition.x : defaultX;
+                const y = useSavedPosition && savedPosition ? savedPosition.y : defaultY;
+
+                nodePositionByKey.set(node.nodeKey, { x, y });
+                nodeLockByKey.set(node.nodeKey, isLocked);
+                positions.set(node.nodeKey, { x, y, node, isLocked });
+            });
+
+            svg.setAttribute('viewBox', `0 0 ${diagramWidth} ${diagramHeight}`);
+            svg.setAttribute('width', String(diagramWidth));
+            svg.setAttribute('height', String(diagramHeight));
+            svg.innerHTML = '';
+
+            const defs = createSvgElement('defs');
+            const marker = createSvgElement('marker');
+            marker.setAttribute('id', 'erd-arrow');
+            marker.setAttribute('viewBox', '0 0 10 10');
+            marker.setAttribute('refX', '9');
+            marker.setAttribute('refY', '5');
+            marker.setAttribute('markerWidth', '6');
+            marker.setAttribute('markerHeight', '6');
+            marker.setAttribute('orient', 'auto-start-reverse');
+            const markerPath = createSvgElement('path');
+            markerPath.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+            markerPath.setAttribute('fill', 'var(--dp-erd-line-explicit)');
+            marker.append(markerPath);
+            defs.append(marker);
+            svg.append(defs);
+
+            const background = createSvgElement('rect');
+            background.setAttribute('x', '0');
+            background.setAttribute('y', '0');
+            background.setAttribute('width', String(diagramWidth));
+            background.setAttribute('height', String(diagramHeight));
+            background.setAttribute('fill', 'var(--dp-erd-canvas-bg)');
+            background.addEventListener('click', (event) => {
+                if (event.target === background) {
+                    deselectAnnotation();
+                }
+            });
+            svg.append(background);
+
+            edges.forEach(edge => {
+                const from = positions.get(edge.fromNodeKey);
+                const to = positions.get(edge.toNodeKey);
+                if (!from || !to) {
+                    return;
+                }
+
+                const start = computeNodeAnchor(from, to, fonts.boxWidth, fonts.boxHeight);
+                const end = computeNodeAnchor(to, from, fonts.boxWidth, fonts.boxHeight);
+
+                const line = createSvgElement('line');
+                line.setAttribute('x1', String(start.x));
+                line.setAttribute('y1', String(start.y));
+                line.setAttribute('x2', String(end.x));
+                line.setAttribute('y2', String(end.y));
+                line.setAttribute('stroke', edge.relationshipType === 'suggested' ? 'var(--dp-erd-line-suggested)' : 'var(--dp-erd-line-explicit)');
+                line.setAttribute('stroke-width', edge.relationshipType === 'suggested' ? '1.9' : '2.1');
+                if (edge.relationshipType === 'suggested') {
+                    line.setAttribute('stroke-dasharray', '6 4');
+                }
+                line.setAttribute('marker-end', 'url(#erd-arrow)');
+                svg.append(line);
+
+                const label = createSvgElement('text');
+                label.setAttribute('class', 'erd-edge-label');
+                label.setAttribute('x', String((start.x + end.x) / 2));
+                label.setAttribute('y', String((start.y + end.y) / 2 - 4));
+                label.setAttribute('text-anchor', 'middle');
+                label.setAttribute('font-size', String(Math.max(10, fonts.size - 2)));
+                label.setAttribute('fill', 'var(--dp-erd-text-schema)');
+                label.textContent = edge.relationshipType === 'suggested'
+                    ? `${edge.cardinality} (${edge.confidence || 'Suggested'})`
+                    : edge.cardinality;
+                svg.append(label);
+            });
+
+            nodes.forEach(node => {
+                const placed = positions.get(node.nodeKey);
+                if (!placed) {
+                    return;
+                }
+
+                const group = createSvgElement('g');
+                group.setAttribute('class', 'erd-node');
+                group.setAttribute('data-node-key', node.nodeKey);
+
+                const left = placed.x - fonts.boxWidth / 2;
+                const top = placed.y - fonts.boxHeight / 2;
+
+                const rect = createSvgElement('rect');
+                rect.setAttribute('x', String(left));
+                rect.setAttribute('y', String(top));
+                rect.setAttribute('width', String(fonts.boxWidth));
+                rect.setAttribute('height', String(fonts.boxHeight));
+                rect.setAttribute('rx', '9');
+                rect.setAttribute('ry', '9');
+                rect.setAttribute('fill', 'var(--dp-erd-node-fill)');
+                rect.setAttribute('stroke', node.hasPrimaryKey ? 'var(--dp-erd-node-border-key)' : 'var(--dp-erd-node-border)');
+                rect.setAttribute('stroke-width', node.hasPrimaryKey ? '2.4' : '1.8');
+                group.append(rect);
+
+                const titleBand = createSvgElement('rect');
+                titleBand.setAttribute('x', String(left + 1));
+                titleBand.setAttribute('y', String(top + 1));
+                titleBand.setAttribute('width', String(fonts.boxWidth - 2));
+                titleBand.setAttribute('height', '28');
+                titleBand.setAttribute('rx', '8');
+                titleBand.setAttribute('ry', '8');
+                titleBand.setAttribute('fill', 'var(--dp-erd-node-band-fill)');
+                group.append(titleBand);
+
+                const title = createSvgElement('text');
+                title.setAttribute('x', String(left + 12));
+                title.setAttribute('y', String(top + 20));
+                title.setAttribute('font-size', String(fonts.size));
+                title.setAttribute('font-weight', '700');
+                title.setAttribute('fill', 'var(--dp-erd-text-title)');
+                title.textContent = node.table;
+                group.append(title);
+
+                const schemaText = createSvgElement('text');
+                schemaText.setAttribute('x', String(left + 12));
+                schemaText.setAttribute('y', String(top + 48));
+                schemaText.setAttribute('font-size', String(Math.max(10, fonts.size - 2)));
+                schemaText.setAttribute('font-weight', '600');
+                schemaText.setAttribute('fill', 'var(--dp-erd-text-schema)');
+                schemaText.textContent = node.schema || '(default schema)';
+                group.append(schemaText);
+
+                const statsText = createSvgElement('text');
+                statsText.setAttribute('x', String(left + 12));
+                statsText.setAttribute('y', String(top + 68));
+                statsText.setAttribute('font-size', String(Math.max(10, fonts.size - 2)));
+                statsText.setAttribute('fill', 'var(--dp-erd-text-detail)');
+                statsText.setAttribute('fill-opacity', '0.82');
+                statsText.textContent = `Columns: ${node.columnCount} | Rows: ${Number(node.rowCount).toLocaleString()}`;
+                group.append(statsText);
+
+                const primaryKeyColumns = Array.isArray(node.primaryKeyColumns) ? node.primaryKeyColumns : [];
+                const foreignKeyColumns = Array.isArray(node.foreignKeyColumns) ? node.foreignKeyColumns : [];
+                const keyColumns = [];
+                primaryKeyColumns.forEach((columnName) => {
+                    if (!keyColumns.includes(`(PK) ${columnName}`)) {
+                        keyColumns.push(`(PK) ${columnName}`);
+                    }
+                });
+                foreignKeyColumns.forEach((columnName) => {
+                    const label = `(FK) ${columnName}`;
+                    if (!keyColumns.includes(label)) {
+                        keyColumns.push(label);
+                    }
+                });
+
+                keyColumns.slice(0, 3).forEach((columnLabel, columnIndex) => {
+                    const keyText = createSvgElement('text');
+                    keyText.setAttribute('x', String(left + 12));
+                    keyText.setAttribute('y', String(top + 82 + columnIndex * 14));
+                    keyText.setAttribute('font-size', String(Math.max(10, fonts.size - 3)));
+                    keyText.setAttribute('fill', columnLabel.startsWith('(PK)') ? 'var(--dp-erd-text-title)' : 'var(--dp-erd-text-detail)');
+                    keyText.textContent = columnLabel;
+                    group.append(keyText);
+                });
+
+                if (placed.isLocked) {
+                    const lockBadge = createSvgElement('text');
+                    lockBadge.setAttribute('x', String(left + fonts.boxWidth - 18));
+                    lockBadge.setAttribute('y', String(top + 18));
+                    lockBadge.setAttribute('font-size', '12');
+                    lockBadge.setAttribute('fill', 'var(--dp-erd-text-schema)');
+                    lockBadge.textContent = '🔒';
+                    group.append(lockBadge);
+                }
+
+                group.addEventListener('mousedown', (event) => {
+                    if (event.button !== 0) {
+                        return;
+                    }
+
+                    if (event.shiftKey) {
+                        const currentlyLocked = nodeLockByKey.get(node.nodeKey) ?? false;
+                        nodeLockByKey.set(node.nodeKey, !currentlyLocked);
+                        event.preventDefault();
+                        event.stopPropagation();
+                        queueRender();
+                        return;
+                    }
+
+                    const current = nodePositionByKey.get(node.nodeKey);
+                    if (!current) {
+                        return;
+                    }
+
+                    const pointer = getPointerCoordinates(event);
+                    draggingNodeKey = node.nodeKey;
+                    dragOffsetX = pointer.x - current.x;
+                    dragOffsetY = pointer.y - current.y;
+                    setLayoutModeValue('manual');
+                    event.preventDefault();
+                    event.stopPropagation();
+                });
+
+                svg.append(group);
+            });
+
+            annotations.forEach((annotation) => {
+                const annotationGroup = createSvgElement('g');
+                annotationGroup.setAttribute('class', 'erd-annotation');
+                annotationGroup.setAttribute('data-annotation-key', annotation.annotationKey);
+
+                const textValue = annotation.text;
+                const width = Math.max(110, Math.min(280, textValue.length * 7.2 + 28));
+                const height = 34;
+                const left = annotation.x - width / 2;
+                const top = annotation.y - height / 2;
+
+                const box = createSvgElement('rect');
+                box.setAttribute('x', String(left));
+                box.setAttribute('y', String(top));
+                box.setAttribute('width', String(width));
+                box.setAttribute('height', String(height));
+                box.setAttribute('rx', '14');
+                box.setAttribute('ry', '14');
+                box.setAttribute('fill', 'var(--dp-erd-node-band-fill)');
+                box.setAttribute('stroke', annotation.annotationKey === selectedAnnotationKey ? 'var(--dp-erd-node-border-key)' : 'var(--dp-erd-node-border)');
+                box.setAttribute('stroke-width', annotation.annotationKey === selectedAnnotationKey ? '2.2' : '1.4');
+                annotationGroup.append(box);
+
+                const text = createSvgElement('text');
+                text.setAttribute('x', String(annotation.x));
+                text.setAttribute('y', String(annotation.y + 4));
+                text.setAttribute('text-anchor', 'middle');
+                text.setAttribute('font-size', '12');
+                text.setAttribute('fill', 'var(--dp-erd-text-schema)');
+                text.textContent = textValue;
+                annotationGroup.append(text);
+
+                annotationGroup.addEventListener('click', (event) => {
+                    selectedAnnotationKey = annotation.annotationKey;
+                    if (annotationText instanceof HTMLInputElement) {
+                        annotationText.value = annotation.text;
+                    }
+                    if (annotationDeleteButton instanceof HTMLButtonElement) {
+                        annotationDeleteButton.disabled = false;
+                    }
+                    event.stopPropagation();
+                    queueRender();
+                });
+
+                annotationGroup.addEventListener('contextmenu', (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (contextMenu) {
+                        showContextMenu(contextMenu, event.clientX, event.clientY, annotation.annotationKey);
+                    }
+                });
+
+                annotationGroup.addEventListener('mousedown', (event) => {
+                    if (event.button !== 0) {
+                        return;
+                    }
+
+                    const pointer = getPointerCoordinates(event);
+                    draggingAnnotationKey = annotation.annotationKey;
+                    dragOffsetX = pointer.x - annotation.x;
+                    dragOffsetY = pointer.y - annotation.y;
+                    selectedAnnotationKey = annotation.annotationKey;
+                    if (annotationDeleteButton instanceof HTMLButtonElement) {
+                        annotationDeleteButton.disabled = false;
+                    }
+                    event.preventDefault();
+                    event.stopPropagation();
+                });
+
+                svg.append(annotationGroup);
+            });
+
+            applyZoom();
+            printObjectBounds = collectPrintableObjectBounds();
+            clearPaginatedPrintLayout();
+            const relationshipText = `${edges.length} relationships`;
+            setStatus(`Rendered ${nodes.length} tables and ${relationshipText}. Theme-aware styling is active.`);
+            viewport.focus({ preventScroll: true });
+        };
+
+        const queueRender = () => {
+            if (!(renderButton instanceof HTMLButtonElement)) {
+                return;
+            }
+
+            renderButton.disabled = true;
+            setStatus('Rendering diagram...');
+            window.requestAnimationFrame(() => {
+                try {
+                    renderDiagram();
+                } finally {
+                    renderButton.disabled = selectedCheckboxes().length === 0;
+                }
+            });
+        };
+
+        const fitDiagram = () => {
+            if (!(viewport instanceof HTMLElement) || !(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                return;
+            }
+
+            const [_, __, widthText] = viewBox.split(' ');
+            const diagramWidth = Number(widthText);
+            const viewportWidth = Math.max(1, viewport.clientWidth - 8);
+            if (diagramWidth > 0) {
+                setZoom(Math.min(1.25, Math.max(0.5, viewportWidth / diagramWidth)));
+            }
+
+            viewport.scrollTo({ left: 0, top: 0, behavior: 'smooth' });
+            setStatus(`Fit view applied at ${Math.round(zoomScale * 100)}%.`);
+        };
+
+        const resetDiagram = () => {
+            if (!(spacingMode instanceof HTMLSelectElement) || !(fontMode instanceof HTMLSelectElement)) {
+                return;
+            }
+            spacingMode.value = 'normal';
+            fontMode.value = 'medium';
+            setZoom(1);
+            queueRender();
+        };
+
+        const sanitizeForFileName = (value) => value
+            .replace(/[^a-z0-9._-]+/gi, '_')
+            .replace(/^_+|_+$/g, '');
+
+        const getAnnotationByKey = (annotationKey) => annotations.find(item => item.annotationKey === annotationKey) || null;
+
+        const deselectAnnotation = () => {
+            selectedAnnotationKey = null;
+            syncAnnotationControls();
+            renderDiagram();
+        };
+
+        const syncAnnotationControls = () => {
+            const selectedAnnotation = selectedAnnotationKey ? getAnnotationByKey(selectedAnnotationKey) : null;
+            if (annotationText instanceof HTMLInputElement) {
+                annotationText.value = selectedAnnotation ? selectedAnnotation.text : '';
+            }
+            if (annotationDeleteButton instanceof HTMLButtonElement) {
+                annotationDeleteButton.disabled = !selectedAnnotation;
+            }
+        };
+
+        const upsertAnnotation = () => {
+            if (!(annotationText instanceof HTMLInputElement)) {
+                return;
+            }
+
+            const text = annotationText.value.trim();
+            if (!text) {
+                setStatus('Enter annotation text before adding or updating.');
+                return;
+            }
+
+            if (selectedAnnotationKey) {
+                const current = getAnnotationByKey(selectedAnnotationKey);
+                if (current) {
+                    current.text = text;
+                }
+            } else {
+                const centerX = (viewport instanceof HTMLElement ? viewport.scrollLeft : 0) + (viewport instanceof HTMLElement ? viewport.clientWidth / 2 : 400);
+                const centerY = (viewport instanceof HTMLElement ? viewport.scrollTop : 0) + (viewport instanceof HTMLElement ? viewport.clientHeight / 2 : 250);
+                const newAnnotation = {
+                    annotationKey: `annotation-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                    text,
+                    x: centerX,
+                    y: centerY,
+                    anchorType: 'canvas',
+                    anchorKey: null,
+                    styleKey: null
+                };
+                annotations.push(newAnnotation);
+                selectedAnnotationKey = newAnnotation.annotationKey;
+            }
+
+            syncAnnotationControls();
+            setLayoutModeValue('manual');
+            queueRender();
+        };
+
+        const deleteSelectedAnnotation = () => {
+            if (!selectedAnnotationKey) {
+                return;
+            }
+
+            annotations = annotations.filter(item => item.annotationKey !== selectedAnnotationKey);
+            selectedAnnotationKey = null;
+            syncAnnotationControls();
+            queueRender();
+        };
+
+        const collectLayoutState = () => {
+            const nodeEntries = Array.from(nodePositionByKey.entries()).map(([nodeKey, location]) => ({
+                nodeKey,
+                x: Number(location.x || 0),
+                y: Number(location.y || 0),
+                isLocked: Boolean(nodeLockByKey.get(nodeKey))
+            }));
+
+            return {
+                schemaScopeKey: payload && payload.schemaScopeKey ? payload.schemaScopeKey : 'all',
+                layoutMode: getLayoutMode(),
+                spacingMode: spacingMode instanceof HTMLSelectElement ? spacingMode.value : 'normal',
+                fontMode: fontMode instanceof HTMLSelectElement ? fontMode.value : 'medium',
+                zoomScale,
+                nodes: nodeEntries,
+                annotations: annotations.map(cloneAnnotation)
+            };
+        };
+
+        const postLayoutAction = async (handler, body) => {
+            const formData = new FormData();
+            formData.append('SelectedDatabaseName', payload && payload.database ? payload.database : '');
+            Object.entries(body).forEach(([key, value]) => {
+                formData.append(key, value);
+            });
+
+            const headers = {};
+            if (antiForgeryTokenInput instanceof HTMLInputElement && antiForgeryTokenInput.value) {
+                headers.RequestVerificationToken = antiForgeryTokenInput.value;
+            }
+
+            const response = await fetch(`?handler=${handler}`, {
+                method: 'POST',
+                body: formData,
+                headers
+            });
+
+            if (!response.ok) {
+                throw new Error(`Request failed (${response.status}).`);
+            }
+
+            return response.json();
+        };
+
+        const saveLayout = async () => {
+            const layoutState = collectLayoutState();
+            try {
+                const result = await postLayoutAction('SaveLayout', {
+                    LayoutStateJson: JSON.stringify(layoutState),
+                    SchemaScopeKey: layoutState.schemaScopeKey
+                });
+
+                if (!result.success) {
+                    setStatus(result.message || 'Layout save failed.');
+                    return;
+                }
+
+                savedLayoutState = layoutState;
+                setStatus(result.message || 'Layout saved.');
+            } catch (error) {
+                setStatus(`Layout save failed: ${error instanceof Error ? error.message : 'Unexpected error.'}`);
+            }
+        };
+
+        const applySavedLayoutState = (showStatus) => {
+            if (!savedLayoutState) {
+                if (showStatus) {
+                    setStatus('No saved layout is available for this schema scope.');
+                }
+                return false;
+            }
+
+            nodePositionByKey = new Map();
+            nodeLockByKey = new Map();
+            (savedLayoutState.nodes || []).forEach((item) => {
+                nodePositionByKey.set(item.nodeKey, { x: Number(item.x || 0), y: Number(item.y || 0) });
+                nodeLockByKey.set(item.nodeKey, Boolean(item.isLocked));
+            });
+            annotations = Array.isArray(savedLayoutState.annotations)
+                ? savedLayoutState.annotations.map(cloneAnnotation)
+                : [];
+            selectedAnnotationKey = null;
+            setLayoutModeValue(savedLayoutState.layoutMode || 'manual');
+            setSpacingModeValue(savedLayoutState.spacingMode || 'normal');
+            setFontModeValue(savedLayoutState.fontMode || 'medium');
+            setZoom(Number(savedLayoutState.zoomScale || 1));
+            syncAnnotationControls();
+            queueRender();
+
+            if (showStatus) {
+                setStatus('Saved layout reloaded.');
+            }
+
+            return true;
+        };
+
+        const reloadSavedLayout = () => {
+            applySavedLayoutState(true);
+        };
+
+        const resetSavedLayout = async () => {
+            const scopeKey = payload && payload.schemaScopeKey ? payload.schemaScopeKey : 'all';
+            try {
+                const result = await postLayoutAction('ResetSavedLayout', {
+                    SchemaScopeKey: scopeKey
+                });
+
+                if (!result.success) {
+                    setStatus(result.message || 'Reset failed.');
+                    return;
+                }
+
+                savedLayoutState = null;
+                setStatus(result.message || 'Saved layout reset.');
+            } catch (error) {
+                setStatus(`Reset failed: ${error instanceof Error ? error.message : 'Unexpected error.'}`);
+            }
+        };
+
+        const createStandaloneSvgMarkup = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return null;
+            }
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                return null;
+            }
+
+            const clone = svg.cloneNode(true);
+            if (!(clone instanceof SVGSVGElement)) {
+                return null;
+            }
+
+            clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            clone.setAttribute('viewBox', viewBox);
+            clone.setAttribute('font-family', "Calibri, 'Segoe UI', Arial, sans-serif");
+            clone.style.transform = 'none';
+            clone.style.fontFamily = "Calibri, 'Segoe UI', Arial, sans-serif";
+
+            const originalElements = Array.from(svg.querySelectorAll('*'));
+            const clonedElements = Array.from(clone.querySelectorAll('*'));
+
+            originalElements.forEach((originalElement, index) => {
+                const clonedElement = clonedElements[index];
+                if (!(originalElement instanceof SVGElement) || !(clonedElement instanceof SVGElement)) {
+                    return;
+                }
+
+                const computed = window.getComputedStyle(originalElement);
+                const presentationAttributes = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'font-size', 'font-weight', 'opacity', 'text-anchor', 'font-family'];
+
+                presentationAttributes.forEach((attributeName) => {
+                    const value = computed.getPropertyValue(attributeName).trim();
+                    if (value && value !== 'none' && value !== 'normal') {
+                        clonedElement.setAttribute(attributeName, value);
+                    }
+                });
+
+                if (clonedElement instanceof SVGTextElement) {
+                    clonedElement.setAttribute('font-family', "Calibri, 'Segoe UI', Arial, sans-serif");
+                    clonedElement.setAttribute('dominant-baseline', 'alphabetic');
+                }
+
+                clonedElement.removeAttribute('class');
+            });
+
+            const clonedBackground = clone.querySelector('rect');
+            if (clonedBackground instanceof SVGRectElement) {
+                const computed = window.getComputedStyle(svg.querySelector('rect'));
+                clonedBackground.setAttribute('fill', computed.fill || '#ffffff');
+            }
+
+            const style = createSvgElement('style');
+            style.textContent = "text, tspan { font-family: Calibri, 'Segoe UI', Arial, sans-serif; }";
+            clone.insertBefore(style, clone.firstChild);
+
+            const serializer = new XMLSerializer();
+            return `<?xml version="1.0" encoding="UTF-8"?>${serializer.serializeToString(clone)}`;
+        };
+
+        const exportSvg = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                setStatus('Render the diagram before exporting SVG.');
+                return;
+            }
+
+            const svgMarkup = createStandaloneSvgMarkup();
+            if (!svgMarkup) {
+                setStatus('Unable to prepare the SVG export.');
+                return;
+            }
+            const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+            const blobUrl = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            const databaseName = payload && payload.database ? sanitizeForFileName(payload.database) : 'Database';
+            const timestamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+            link.download = `${databaseName}_ERD_preview_${timestamp}.svg`;
+            link.href = blobUrl;
+            link.click();
+            window.setTimeout(() => URL.revokeObjectURL(blobUrl), 3000);
+            setStatus('SVG export is ready.');
+        };
+
+        const exportPng = () => {
+            if (!(svg instanceof SVGSVGElement)) {
+                return;
+            }
+
+            const viewBox = svg.getAttribute('viewBox');
+            if (!viewBox) {
+                setStatus('Render the diagram before exporting PNG.');
+                return;
+            }
+
+            const [_, __, widthText, heightText] = viewBox.split(' ');
+            const width = Number(widthText);
+            const height = Number(heightText);
+            if (!width || !height) {
+                setStatus('Unable to export PNG because diagram dimensions are invalid.');
+                return;
+            }
+
+            const svgMarkup = createStandaloneSvgMarkup();
+            if (!svgMarkup) {
+                setStatus('Unable to prepare the PNG export.');
+                return;
+            }
+
+            const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+            const blobUrl = URL.createObjectURL(blob);
+            const image = new Image();
+
+            image.onload = () => {
+                const canvas = document.createElement('canvas');
+                const scaleFactor = Math.max(1, Math.min(2, 4096 / Math.max(width, height)));
+                canvas.width = Math.ceil(width * scaleFactor);
+                canvas.height = Math.ceil(height * scaleFactor);
+                const context = canvas.getContext('2d');
+                if (!context) {
+                    URL.revokeObjectURL(blobUrl);
+                    setStatus('Failed to access PNG export context.');
+                    return;
+                }
+
+                context.setTransform(scaleFactor, 0, 0, scaleFactor, 0, 0);
+                const backgroundElement = svg.querySelector('rect');
+                const canvasBackground = backgroundElement instanceof SVGRectElement
+                    ? window.getComputedStyle(backgroundElement).fill
+                    : '#ffffff';
+                context.fillStyle = canvasBackground || '#ffffff';
+                context.fillRect(0, 0, width, height);
+                context.drawImage(image, 0, 0, width, height);
+                URL.revokeObjectURL(blobUrl);
+
+                canvas.toBlob((pngBlob) => {
+                    if (!pngBlob) {
+                        setStatus('PNG export failed to encode the diagram.');
+                        return;
+                    }
+
+                    const link = document.createElement('a');
+                const databaseName = payload && payload.database ? sanitizeForFileName(payload.database) : 'Database';
+                const timestamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+                    link.download = `${databaseName}_ERD_preview_${timestamp}.png`;
+                    link.href = URL.createObjectURL(pngBlob);
+                    link.click();
+                    window.setTimeout(() => URL.revokeObjectURL(link.href), 3000);
+                    setStatus('PNG export is ready.');
+                }, 'image/png', 1);
+            };
+
+            image.onerror = () => {
+                URL.revokeObjectURL(blobUrl);
+                setStatus('PNG export failed to render image content.');
+            };
+
+            image.src = blobUrl;
+        };
+
+        const applyPrintProfile = () => {
+            const size = printSize instanceof HTMLSelectElement ? printSize.value : 'A4';
+            const orientation = printOrientation instanceof HTMLSelectElement ? printOrientation.value : 'landscape';
+            const scale = printScale instanceof HTMLSelectElement ? printScale.value : '1';
+
+            const styleId = 'erd-print-style';
+            let styleTag = document.getElementById(styleId);
+            if (!(styleTag instanceof HTMLStyleElement)) {
+                styleTag = document.createElement('style');
+                styleTag.id = styleId;
+                document.head.append(styleTag);
+            }
+
+            styleTag.textContent = `@@page { size: ${size} ${orientation}; margin: 0.4in; }`;
+            document.documentElement.style.setProperty('--erd-print-scale', scale);
+        };
+
+        const preparePaginatedPrintLayout = () => {
+            if (!(printPages instanceof HTMLElement) || !(svg instanceof SVGSVGElement)) {
+                return 0;
+            }
+
+            clearPaginatedPrintLayout();
+            const dimensions = parseViewBoxDimensions();
+            if (!dimensions) {
+                return 0;
+            }
+
+            if (!printPaginationHelper
+                || typeof printPaginationHelper.getPrintPageMetrics !== 'function'
+                || typeof printPaginationHelper.planSlices !== 'function') {
+                setStatus('Print pagination helper is unavailable; using single-page print mode.');
+                return 1;
+            }
+
+            const size = printSize instanceof HTMLSelectElement ? printSize.value : 'A4';
+            const orientation = printOrientation instanceof HTMLSelectElement ? printOrientation.value : 'landscape';
+            const scale = Number(printScale instanceof HTMLSelectElement ? printScale.value : '1') || 1;
+            const metrics = printPaginationHelper.getPrintPageMetrics(size, orientation, scale);
+
+            const intervals = printObjectBounds
+                .map(item => ({
+                    top: Math.max(0, item.top),
+                    bottom: Math.min(dimensions.height, item.bottom)
+                }))
+                .filter(item => item.bottom > item.top)
+                .sort((left, right) => left.top - right.top);
+
+            const slices = printPaginationHelper.planSlices(
+                dimensions.width,
+                dimensions.height,
+                intervals,
+                metrics);
+
+            if (!Array.isArray(slices) || slices.length <= 1) {
+                return 1;
+            }
+
+            slices.forEach((slice) => {
+                const page = document.createElement('div');
+                page.className = 'erd-print-page';
+
+                const clone = svg.cloneNode(true);
+                if (!(clone instanceof SVGSVGElement)) {
+                    return;
+                }
+
+                clone.removeAttribute('id');
+                clone.classList.add('erd-print-slice');
+                clone.style.transform = 'none';
+                clone.setAttribute('viewBox', `0 ${slice.start} ${dimensions.width} ${slice.end - slice.start}`);
+                clone.setAttribute('width', String(dimensions.width));
+                clone.setAttribute('height', String(slice.end - slice.start));
+                page.append(clone);
+                printPages.append(page);
+            });
+
+            printPages.setAttribute('aria-hidden', 'false');
+            return slices.length;
+        };
+
+        const printDiagram = () => {
+            applyPrintProfile();
+            const pageCount = preparePaginatedPrintLayout();
+            if (pageCount > 1) {
+                document.body.classList.add('erd-printing-paginated');
+            } else {
+                document.body.classList.remove('erd-printing-paginated');
+            }
+
+            document.body.classList.add('erd-printing');
+            window.print();
+            window.setTimeout(() => {
+                document.body.classList.remove('erd-printing');
+                document.body.classList.remove('erd-printing-paginated');
+                clearPaginatedPrintLayout();
+            }, 300);
+        };
+
+        window.addEventListener('afterprint', () => {
+            document.body.classList.remove('erd-printing');
+            document.body.classList.remove('erd-printing-paginated');
+            clearPaginatedPrintLayout();
+        });
+
+        const beginPan = (event) => {
+            if (!(viewport instanceof HTMLElement)) {
+                return;
+            }
+
+            isPanning = true;
+            panStartX = event.clientX;
+            panStartY = event.clientY;
+            panStartScrollLeft = viewport.scrollLeft;
+            panStartScrollTop = viewport.scrollTop;
+            viewport.classList.add('is-panning');
+        };
+
+        const continuePan = (event) => {
+            if (!(viewport instanceof HTMLElement)) {
+                return;
+            }
+
+            if (draggingNodeKey) {
+                const current = nodePositionByKey.get(draggingNodeKey);
+                if (!current) {
+                    return;
+                }
+
+                const pointer = getPointerCoordinates(event);
+                current.x = pointer.x - dragOffsetX;
+                current.y = pointer.y - dragOffsetY;
+                nodePositionByKey.set(draggingNodeKey, current);
+                expandCanvasIfNeeded(current.x, current.y, true);
+                renderDiagram();
+                return;
+            }
+
+            if (draggingAnnotationKey) {
+                const current = getAnnotationByKey(draggingAnnotationKey);
+                if (!current) {
+                    return;
+                }
+
+                const pointer = getPointerCoordinates(event);
+                current.x = pointer.x - dragOffsetX;
+                current.y = pointer.y - dragOffsetY;
+                expandCanvasIfNeeded(current.x, current.y, false);
+                updateAnnotationVisualPosition(draggingAnnotationKey, current.x, current.y);
+                return;
+            }
+
+            if (!isPanning) {
+                return;
+            }
+
+            const deltaX = event.clientX - panStartX;
+            const deltaY = event.clientY - panStartY;
+            viewport.scrollLeft = panStartScrollLeft - deltaX;
+            viewport.scrollTop = panStartScrollTop - deltaY;
+        };
+
+        const endPan = () => {
+            if (!(viewport instanceof HTMLElement)) {
+                return;
+            }
+
+            if (draggingNodeKey || draggingAnnotationKey) {
+                const wasDraggingAnnotation = !!draggingAnnotationKey;
+                draggingNodeKey = null;
+                draggingAnnotationKey = null;
+                if (wasDraggingAnnotation) {
+                    renderDiagram();
+                }
+                return;
+            }
+
+            isPanning = false;
+            viewport.classList.remove('is-panning');
+        };
+
+        modeButtons.forEach((button) => {
+            if (!(button instanceof HTMLButtonElement)) {
+                return;
+            }
+
+            button.addEventListener('click', () => {
+                const targetMode = button.getAttribute('data-erd-mode-target') || 'view';
+                applyControlMode(targetMode);
+            });
+        });
+
+        if (tableSearch instanceof HTMLInputElement) {
+            tableSearch.addEventListener('input', applySearchFilter);
+            tableSearch.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    queueRender();
+                }
+            });
+        }
+
+        if (selectAll instanceof HTMLInputElement) {
+            selectAll.addEventListener('change', () => setFilteredSelection(selectAll.checked));
+        }
+
+        if (checkAll instanceof HTMLButtonElement) {
+            checkAll.addEventListener('click', () => setFilteredSelection(true));
+        }
+
+        if (uncheckAll instanceof HTMLButtonElement) {
+            uncheckAll.addEventListener('click', () => setFilteredSelection(false));
+        }
+
+        checkboxes().forEach(cb => cb.addEventListener('change', syncSelectionSummary));
+
+        if (includeExplicit instanceof HTMLInputElement) {
+            includeExplicit.addEventListener('change', queueRender);
+        }
+
+        if (includeSuggested instanceof HTMLInputElement) {
+            includeSuggested.addEventListener('change', queueRender);
+        }
+
+        if (layoutMode instanceof HTMLSelectElement) {
+            layoutMode.addEventListener('change', queueRender);
+        }
+
+        if (spacingMode instanceof HTMLSelectElement) {
+            spacingMode.addEventListener('change', queueRender);
+        }
+
+        if (fontMode instanceof HTMLSelectElement) {
+            fontMode.addEventListener('change', queueRender);
+        }
+
+        if (renderButton instanceof HTMLButtonElement) {
+            renderButton.addEventListener('click', queueRender);
+        }
+
+        if (saveLayoutButton instanceof HTMLButtonElement) {
+            saveLayoutButton.addEventListener('click', () => {
+                void saveLayout();
+            });
+        }
+
+        if (reloadLayoutButton instanceof HTMLButtonElement) {
+            reloadLayoutButton.addEventListener('click', reloadSavedLayout);
+        }
+
+        if (resetSavedLayoutButton instanceof HTMLButtonElement) {
+            resetSavedLayoutButton.addEventListener('click', () => {
+                void resetSavedLayout();
+            });
+        }
+
+        if (annotationUpsertButton instanceof HTMLButtonElement) {
+            annotationUpsertButton.addEventListener('click', upsertAnnotation);
+        }
+
+        if (annotationDeleteButton instanceof HTMLButtonElement) {
+            annotationDeleteButton.addEventListener('click', deleteSelectedAnnotation);
+        }
+
+        if (annotationText instanceof HTMLInputElement) {
+            annotationText.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.altKey) {
+                    event.preventDefault();
+                    upsertAnnotation();
+                }
+            });
+        }
+
+        if (zoomOutButton instanceof HTMLButtonElement) {
+            zoomOutButton.addEventListener('click', zoomOut);
+        }
+
+        if (zoomInButton instanceof HTMLButtonElement) {
+            zoomInButton.addEventListener('click', zoomIn);
+        }
+
+        if (fitView instanceof HTMLButtonElement) {
+            fitView.addEventListener('click', fitDiagram);
+        }
+
+        if (resetView instanceof HTMLButtonElement) {
+            resetView.addEventListener('click', resetDiagram);
+        }
+
+        if (exportSvgButton instanceof HTMLButtonElement) {
+            exportSvgButton.addEventListener('click', exportSvg);
+        }
+
+        if (exportPngButton instanceof HTMLButtonElement) {
+            exportPngButton.addEventListener('click', exportPng);
+        }
+
+        if (printButton instanceof HTMLButtonElement) {
+            printButton.addEventListener('click', printDiagram);
+        }
+
+        if (viewport instanceof HTMLElement) {
+            viewport.addEventListener('mousedown', (event) => {
+                if (event.button !== 0) {
+                    return;
+                }
+                beginPan(event);
+            });
+            viewport.addEventListener('mousemove', continuePan);
+            viewport.addEventListener('mouseup', endPan);
+            viewport.addEventListener('mouseleave', endPan);
+            viewport.addEventListener('keydown', (event) => {
+                if (event.key === '+' || event.key === '=') {
+                    event.preventDefault();
+                    zoomIn();
+                    return;
+                }
+
+                if (event.key === '-' || event.key === '_') {
+                    event.preventDefault();
+                    zoomOut();
+                    return;
+                }
+
+                if (event.key === 'r' || event.key === 'R') {
+                    event.preventDefault();
+                    queueRender();
+                    return;
+                }
+
+                const panStep = 45;
+                if (event.key === 'ArrowLeft') {
+                    viewport.scrollLeft -= panStep;
+                    event.preventDefault();
+                } else if (event.key === 'ArrowRight') {
+                    viewport.scrollLeft += panStep;
+                    event.preventDefault();
+                } else if (event.key === 'ArrowUp') {
+                    viewport.scrollTop -= panStep;
+                    event.preventDefault();
+                } else if (event.key === 'ArrowDown') {
+                    viewport.scrollTop += panStep;
+                    event.preventDefault();
+                }
+            });
+        }
+
+        contextMenu = createContextMenu();
+
+        if (contextMenu instanceof HTMLElement) {
+            contextMenu.addEventListener('click', (event) => {
+                const item = (event.target instanceof HTMLElement) ? event.target.closest('[data-action]') : null;
+                if (!item || !(item instanceof HTMLElement)) {
+                    hideContextMenu(contextMenu);
+                    return;
+                }
+
+                const action = item.getAttribute('data-action');
+                if (action === 'edit' && contextMenuAnnotationKey) {
+                    selectedAnnotationKey = contextMenuAnnotationKey;
+                    const annotation = getAnnotationByKey(contextMenuAnnotationKey);
+                    if (annotation && annotationText instanceof HTMLInputElement) {
+                        annotationText.value = annotation.text;
+                        annotationText.focus();
+                        annotationText.select();
+                    }
+                    if (annotationDeleteButton instanceof HTMLButtonElement) {
+                        annotationDeleteButton.disabled = false;
+                    }
+                    syncAnnotationControls();
+                    renderDiagram();
+                } else if (action === 'delete' && contextMenuAnnotationKey) {
+                    selectedAnnotationKey = contextMenuAnnotationKey;
+                    deleteSelectedAnnotation();
+                }
+
+                hideContextMenu(contextMenu);
+            });
+
+            document.addEventListener('click', (event) => {
+                if (!contextMenu.classList.contains('hidden') && !contextMenu.contains(event.target)) {
+                    hideContextMenu(contextMenu);
+                }
+            });
+
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !contextMenu.classList.contains('hidden')) {
+                    hideContextMenu(contextMenu);
+                }
+            });
+        }
+
+        initializeControlMode();
+        applySearchFilter();
+        syncSelectionSummary();
+        applyZoom();
+        syncAnnotationControls();
+        if (!applySavedLayoutState(false)) {
+            queueRender();
+        }
     })();
 </script>

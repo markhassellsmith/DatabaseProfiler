@@ -124,12 +124,12 @@ public sealed class RelationshipModel
     /// <summary>
     /// Fully qualified parent table name for display.
     /// </summary>
-    public string ParentTableDisplay => $"{ParentSchema}.{ParentTable}";
+    public string ParentTableDisplay => FormatTableName(ParentSchema, ParentTable);
 
     /// <summary>
     /// Fully qualified child table name for display.
     /// </summary>
-    public string ChildTableDisplay => $"{ChildSchema}.{ChildTable}";
+    public string ChildTableDisplay => FormatTableName(ChildSchema, ChildTable);
 
     /// <summary>
     /// Short relationship description for display.
@@ -151,4 +151,11 @@ public sealed class RelationshipModel
         ConfidenceLevel.Low => "Low",
         _ => ""
     };
+
+    private static string FormatTableName(string? schemaName, string tableName)
+    {
+        return string.IsNullOrWhiteSpace(schemaName)
+            ? tableName
+            : $"{schemaName}.{tableName}";
+    }
 }

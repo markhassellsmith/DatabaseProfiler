@@ -1,0 +1,68 @@
+@model DatabaseProfiler.App.Models.SchemaSelectionViewModel
+
+@if (Model.IsVisible)
+{
+    var controlId = string.IsNullOrWhiteSpace(Model.ControlId) ? "schema-selection" : Model.ControlId;
+    <input type="hidden" name="SchemaSelectionSubmitted" value="true" />
+    <section class="card card-sm mb-3 border-secondary"
+             id="@controlId"
+             data-schema-selection
+             data-schema-collapse-key="@controlId"
+             data-schema-allow-empty="@Model.AllowEmptySelection.ToString().ToLowerInvariant()">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <span>@Model.Title</span>
+                <span class="text-muted small ms-2" data-schema-selection-status>@Model.SelectedSchemas.Count of @Model.AvailableSchemas.Count selected</span>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                @if (!Model.IsReadOnly)
+                {
+                    <span class="d-flex gap-2" data-schema-selection-content>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-select-all>Select all</button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-schema-clear-all>Clear all</button>
+                    </span>
+                }
+                <button type="button"
+                        class="btn btn-outline-secondary btn-sm"
+                        data-schema-collapse-toggle
+                        aria-expanded="true"
+                        aria-label="Collapse or expand schema selection">
+                    <span data-schema-collapse-icon aria-hidden="true">▴</span>
+                    <span class="small text-muted" data-schema-collapse-label>Collapse</span>
+                </button>
+            </div>
+        </div>
+        <div class="card-body" data-schema-selection-content>
+            <div class="row g-2">
+                @for (var index = 0; index < Model.AvailableSchemas.Count; index++)
+                {
+                    var schema = Model.AvailableSchemas[index];
+                    var inputId = $"{controlId}-{index}";
+                    <div class="col-md-6 col-lg-4">
+                        <div class="form-check">
+                            <input class="form-check-input"
+                                   type="checkbox"
+                                   name="@Model.InputName"
+                                   value="@schema"
+                                   id="@inputId"
+                                   data-schema-checkbox
+                                   checked="@Model.IsSelected(schema)"
+                                   disabled="@Model.IsReadOnly" />
+                            <label class="form-check-label" for="@inputId">@schema</label>
+                        </div>
+                    </div>
+                }
+            </div>
+            @if (!Model.AllowEmptySelection)
+            {
+                <div class="form-text" data-schema-empty-message hidden>Select at least one schema before applying.</div>
+            }
+            @if (Model.ShowApplyButton && !Model.IsReadOnly)
+            {
+                <button type="submit" class="btn btn-primary btn-sm mt-3" data-schema-apply>
+                    @Model.ApplyButtonText
+                </button>
+            }
+        </div>
+    </section>
+}

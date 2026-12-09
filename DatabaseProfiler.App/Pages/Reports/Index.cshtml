@@ -29,7 +29,13 @@
                 }
                 else
                 {
-                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled>@choice.ActionText</button>
+                    <div class="d-flex flex-column align-items-end gap-1">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" disabled>@choice.ActionText</button>
+                        @if (!string.IsNullOrWhiteSpace(choice.UnavailableReason))
+                        {
+                            <small class="text-muted text-end">@choice.UnavailableReason</small>
+                        }
+                    </div>
                 }
             </div>
         </div>

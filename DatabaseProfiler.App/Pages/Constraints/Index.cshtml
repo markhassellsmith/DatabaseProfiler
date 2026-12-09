@@ -1,0 +1,545 @@
+@page
+@model DatabaseProfiler.App.Pages.Constraints.IndexModel
+@{
+    ViewData["Title"] = "Constraints";
+}
+
+
+<h1>Constraints</h1>
+
+@if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+{
+    <div class="alert alert-info" role="alert">
+        @Model.StatusMessage
+    </div>
+}
+
+@if (Model.SchemaSelection is not null)
+{
+    <form method="get">
+        <input type="hidden" name="SelectedDatabaseName" value="@Model.SelectedDatabaseName" />
+        <partial name="_SchemaSelection" model="Model.SchemaSelection" />
+    </form>
+}
+
+@if (Model.ViewModel != null)
+{
+    var primaryKeyConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.PrimaryKey).ToList();
+    var foreignKeyConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.ForeignKey).ToList();
+    var uniqueConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.Unique).ToList();
+    var checkConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.Check).ToList();
+    var notNullConstraints = Model.ViewModel.Constraints.Where(c => c.Type == DatabaseProfiler.App.Models.ConstraintType.NotNull).ToList();
+
+    <div class="row mb-3">
+        <div class="col-md-10">
+            <h5 class="mb-0">Summary</h5>
+        </div>
+        <div class="col-md-2 text-end">
+            <form method="post" asp-page-handler="Export" class="d-inline">
+                <input type="hidden" asp-for="SelectedDatabaseName" />
+                <button type="submit" class="btn btn-success btn-sm">
+                    <i class="bi bi-file-earmark-excel"></i> Export to Excel
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-body">
+                    <h5 class="card-title">Summary</h5>
+                    <div class="row">
+                        <div class="col-md-2">
+                            <strong>Total Constraints:</strong> @Model.ViewModel.TotalCount
+                        </div>
+                        <div class="col-md-2">
+                            <strong>Primary Keys:</strong> <span class="badge bg-primary">@Model.ViewModel.PrimaryKeyCount</span>
+                        </div>
+                        <div class="col-md-2">
+                            <strong>Foreign Keys:</strong> <span class="badge bg-info">@Model.ViewModel.ForeignKeyCount</span>
+                        </div>
+                        <div class="col-md-2">
+                            <strong>Unique:</strong> <span class="badge bg-success">@Model.ViewModel.UniqueCount</span>
+                        </div>
+                        <div class="col-md-2">
+                            <strong>Check:</strong> <span class="badge bg-warning">@Model.ViewModel.CheckCount</span>
+                        </div>
+                        <div class="col-md-2">
+                            <strong>Not Null:</strong> <span class="badge bg-secondary">@Model.ViewModel.NotNullCount</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-md-12">
+            <label for="constraintSearch" id="constraintSearchLabel" class="form-label">Search by Table Name or Constraint Name</label>
+            <div class="input-group input-group-sm">
+                <input type="text" id="constraintSearch" class="form-control" placeholder="Search by table name or constraint name..." />
+                <button type="button" class="btn btn-outline-secondary d-none" id="clearConstraintSearch">Clear Search</button>
+            </div>
+        </div>
+    </div>
+
+    @* Primary Key Constraints *@
+    @if (primaryKeyConstraints.Any())
+    {
+        <h3 class="mt-4 mb-3">Primary Key Constraints (<span id="primaryKeyCount">@primaryKeyConstraints.Count</span>)</h3>
+
+        <!-- Top scrollbar for primary keys -->
+        <div class="table-scroll-top" id="scrollTopPrimaryKey">
+            <div id="scrollTopPrimaryKeyInner"></div>
+        </div>
+
+        <div class="table-responsive" id="tableContainerPrimaryKey">
+            <table class="table table-hover table-sm compact-table constraints-table" id="primaryKeyTable">
+                <thead>
+                    <tr>
+                        <th>Schema</th>
+                        <th>Table Name</th>
+                        <th>Constraint Name</th>
+                        <th>Columns</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var constraint in primaryKeyConstraints)
+                    {
+                        <tr>
+                            <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
+                            <td><code>@constraint.TableName</code></td>
+                            <td><small>@constraint.Name</small></td>
+                            <td><code>@constraint.Columns</code></td>
+                            <td>
+                                @if (constraint.IsEnabled && constraint.IsValidated)
+                                {
+                                    <span class="text-success">✓ OK</span>
+                                }
+                                else if (!constraint.IsEnabled)
+                                {
+                                    <span class="text-danger">🔴 Disabled</span>
+                                }
+                                else if (!constraint.IsValidated)
+                                {
+                                    <span class="text-warning">⚠ Not Validated</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @* Foreign Key Constraints *@
+    @if (foreignKeyConstraints.Any())
+    {
+        <h3 class="mt-4 mb-3">Foreign Key Constraints (<span id="foreignKeyCount">@foreignKeyConstraints.Count</span>)</h3>
+
+        <!-- Top scrollbar for foreign keys -->
+        <div class="table-scroll-top" id="scrollTopForeignKey">
+            <div id="scrollTopForeignKeyInner"></div>
+        </div>
+
+        <div class="table-responsive" id="tableContainerForeignKey">
+            <table class="table table-hover table-sm compact-table constraints-table" id="foreignKeyTable">
+                <thead>
+                    <tr>
+                        <th>Schema</th>
+                        <th>Table Name</th>
+                        <th>Column(s)</th>
+                        <th></th>
+                        <th>Referenced Table</th>
+                        <th>Referenced Column(s)</th>
+                        <th>Constraint Name</th>
+                        <th>Delete Action</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var constraint in foreignKeyConstraints)
+                    {
+                        <tr>
+                            <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
+                            <td><code>@constraint.TableName</code></td>
+                            <td><code>@constraint.Columns</code></td>
+                            <td class="text-center">→</td>
+                            <td>
+                                @if (string.IsNullOrEmpty(constraint.ReferencedTable))
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                                else
+                                {
+                                    <code>@constraint.ReferencedTable</code>
+                                }
+                            </td>
+                            <td><code>@(constraint.ReferencedColumns ?? "-")</code></td>
+                            <td><small>@constraint.Name</small></td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(constraint.DeleteAction))
+                                {
+                                    @if (constraint.DeleteAction.Contains("CASCADE"))
+                                    {
+                                        <span class="badge bg-danger">CASCADE</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">@constraint.DeleteAction</span>
+                                    }
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>
+                                @if (constraint.IsEnabled && constraint.IsValidated)
+                                {
+                                    <span class="text-success">✓ OK</span>
+                                }
+                                else if (!constraint.IsEnabled)
+                                {
+                                    <span class="text-danger">🔴 Disabled</span>
+                                }
+                                else if (!constraint.IsValidated)
+                                {
+                                    <span class="text-warning">⚠ Not Validated</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @* Unique Constraints *@
+    @if (uniqueConstraints.Any())
+    {
+        <h3 class="mt-4 mb-3">Unique Constraints (<span id="uniqueCount">@uniqueConstraints.Count</span>)</h3>
+
+        <!-- Top scrollbar for unique -->
+        <div class="table-scroll-top" id="scrollTopUnique">
+            <div id="scrollTopUniqueInner"></div>
+        </div>
+
+        <div class="table-responsive" id="tableContainerUnique">
+            <table class="table table-hover table-sm compact-table constraints-table" id="uniqueTable">
+                <thead>
+                    <tr>
+                        <th>Schema</th>
+                        <th>Table Name</th>
+                        <th>Constraint Name</th>
+                        <th>Columns</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var constraint in uniqueConstraints)
+                    {
+                        <tr>
+                            <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
+                            <td><code>@constraint.TableName</code></td>
+                            <td><small>@constraint.Name</small></td>
+                            <td><code>@constraint.Columns</code></td>
+                            <td>
+                                @if (constraint.IsEnabled && constraint.IsValidated)
+                                {
+                                    <span class="text-success">✓ OK</span>
+                                }
+                                else if (!constraint.IsEnabled)
+                                {
+                                    <span class="text-danger">🔴 Disabled</span>
+                                }
+                                else if (!constraint.IsValidated)
+                                {
+                                    <span class="text-warning">⚠ Not Validated</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @* Check Constraints *@
+    @if (checkConstraints.Any())
+    {
+        <h3 class="mt-4 mb-3">Check Constraints (<span id="checkCount">@checkConstraints.Count</span>)</h3>
+
+        <!-- Top scrollbar for check -->
+        <div class="table-scroll-top" id="scrollTopCheck">
+            <div id="scrollTopCheckInner"></div>
+        </div>
+
+        <div class="table-responsive" id="tableContainerCheck">
+            <table class="table table-hover table-sm compact-table constraints-table" id="checkTable">
+                <thead>
+                    <tr>
+                        <th>Schema</th>
+                        <th>Table Name</th>
+                        <th>Constraint Name</th>
+                        <th>Column(s)</th>
+                        <th>Expression</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var constraint in checkConstraints)
+                    {
+                        <tr>
+                            <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
+                            <td><code>@constraint.TableName</code></td>
+                            <td><small>@constraint.Name</small></td>
+                            <td><code>@constraint.Columns</code></td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(constraint.CheckCondition))
+                                {
+                                    <small>@constraint.CheckCondition</small>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">-</span>
+                                }
+                            </td>
+                            <td>
+                                @if (constraint.IsEnabled && constraint.IsValidated)
+                                {
+                                    <span class="text-success">✓ OK</span>
+                                }
+                                else if (!constraint.IsEnabled)
+                                {
+                                    <span class="text-danger">🔴 Disabled</span>
+                                }
+                                else if (!constraint.IsValidated)
+                                {
+                                    <span class="text-warning">⚠ Not Validated</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @* Not Null Constraints *@
+    @if (notNullConstraints.Any())
+    {
+        <h3 class="mt-4 mb-3">Not Null Constraints (<span id="notNullCount">@notNullConstraints.Count</span>)</h3>
+
+        <!-- Top scrollbar for not null -->
+        <div class="table-scroll-top" id="scrollTopNotNull">
+            <div id="scrollTopNotNullInner"></div>
+        </div>
+
+        <div class="table-responsive" id="tableContainerNotNull">
+            <table class="table table-hover table-sm compact-table constraints-table" id="notNullTable">
+                <thead>
+                    <tr>
+                        <th>Schema</th>
+                        <th>Table Name</th>
+                        <th>Column</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var constraint in notNullConstraints)
+                    {
+                        <tr>
+                            <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
+                            <td><code>@constraint.TableName</code></td>
+                            <td><code>@constraint.Columns</code></td>
+                            <td>
+                                @if (constraint.IsEnabled && constraint.IsValidated)
+                                {
+                                    <span class="text-success">✓ OK</span>
+                                }
+                                else if (!constraint.IsEnabled)
+                                {
+                                    <span class="text-danger">🔴 Disabled</span>
+                                }
+                                else if (!constraint.IsValidated)
+                                {
+                                    <span class="text-warning">⚠ Not Validated</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    @if (!primaryKeyConstraints.Any() && !foreignKeyConstraints.Any() && !uniqueConstraints.Any() && !checkConstraints.Any() && !notNullConstraints.Any())
+    {
+        <div class="alert alert-info">
+            No constraints found in the selected database.
+        </div>
+    }
+}
+else
+{
+    <p>No database selected. Please select a database from the home page.</p>
+}
+
+@section Scripts {
+    <style>
+        /* Compact table styling - smaller fonts and tighter spacing */
+        .compact-table {
+            font-size: 0.7rem;
+        }
+
+        .compact-table th,
+        .compact-table td {
+            padding: 0.15rem 0.3rem;
+            vertical-align: middle;
+        }
+
+        .compact-table th {
+            white-space: nowrap;
+            font-weight: 600;
+            font-size: 0.7rem;
+        }
+
+        .compact-table code {
+            font-size: 0.65rem;
+        }
+
+        .compact-table .badge {
+            font-size: 0.6rem;
+            padding: 0.1rem 0.3rem;
+        }
+
+        .compact-table small {
+            font-size: 0.65rem;
+        }
+
+        /* Top scrollbar */
+        .table-scroll-top {
+            overflow-x: auto;
+            overflow-y: hidden;
+            margin-bottom: 5px;
+        }
+
+        .table-scroll-top div {
+            height: 1px;
+        }
+    </style>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            setupConstraintFiltering();
+            setupTableScrolls();
+        });
+
+        function setupConstraintFiltering() {
+            const searchInput = document.getElementById('constraintSearch');
+            const searchLabel = document.getElementById('constraintSearchLabel');
+            const clearSearchButton = document.getElementById('clearConstraintSearch');
+
+            if (!searchInput) {
+                return;
+            }
+
+            const tableIds = ['primaryKeyTable', 'foreignKeyTable', 'uniqueTable', 'checkTable', 'notNullTable'];
+            const countIds = ['primaryKeyCount', 'foreignKeyCount', 'uniqueCount', 'checkCount', 'notNullCount'];
+
+            function applyFilters() {
+                const filterText = (searchInput.value || '').trim().toLowerCase();
+                const hasSearch = filterText.length > 0;
+
+                if (clearSearchButton) {
+                    clearSearchButton.classList.toggle('d-none', !hasSearch);
+                }
+
+                let totalVisibleCount = 0;
+
+                tableIds.forEach((tableId, index) => {
+                    const table = document.getElementById(tableId);
+                    if (!table) return;
+
+                    let visibleCount = 0;
+                    const rows = table.querySelectorAll('tbody tr');
+                    rows.forEach(row => {
+                        const rowText = (row.textContent || '').toLowerCase();
+                        const isMatch = !hasSearch || rowText.includes(filterText);
+                        row.style.display = isMatch ? '' : 'none';
+                        if (isMatch) {
+                            visibleCount++;
+                        }
+                    });
+
+                    const countElement = document.getElementById(countIds[index]);
+                    if (countElement) {
+                        countElement.textContent = String(visibleCount);
+                    }
+
+                    totalVisibleCount += visibleCount;
+                });
+
+                if (searchLabel) {
+                    searchLabel.textContent = hasSearch
+                        ? `Search by Table Name or Constraint Name found ${totalVisibleCount} constraint${totalVisibleCount === 1 ? '' : 's'}`
+                        : 'Search by Table Name or Constraint Name';
+                }
+            }
+
+            searchInput.addEventListener('input', applyFilters);
+
+            if (clearSearchButton) {
+                clearSearchButton.addEventListener('click', () => {
+                    searchInput.value = '';
+                    applyFilters();
+                    searchInput.focus();
+                });
+            }
+
+            applyFilters();
+        }
+
+        function setupTableScrolls() {
+            const tableConfigs = [
+                { tableId: 'primaryKeyTable', containerId: 'tableContainerPrimaryKey', scrollTopId: 'scrollTopPrimaryKey', scrollTopInnerId: 'scrollTopPrimaryKeyInner' },
+                { tableId: 'foreignKeyTable', containerId: 'tableContainerForeignKey', scrollTopId: 'scrollTopForeignKey', scrollTopInnerId: 'scrollTopForeignKeyInner' },
+                { tableId: 'uniqueTable', containerId: 'tableContainerUnique', scrollTopId: 'scrollTopUnique', scrollTopInnerId: 'scrollTopUniqueInner' },
+                { tableId: 'checkTable', containerId: 'tableContainerCheck', scrollTopId: 'scrollTopCheck', scrollTopInnerId: 'scrollTopCheckInner' },
+                { tableId: 'notNullTable', containerId: 'tableContainerNotNull', scrollTopId: 'scrollTopNotNull', scrollTopInnerId: 'scrollTopNotNullInner' }
+            ];
+
+            tableConfigs.forEach(config => {
+                setupTableScroll(config.tableId, config.containerId, config.scrollTopId, config.scrollTopInnerId);
+            });
+        }
+
+        function setupTableScroll(tableId, containerId, scrollTopId, scrollTopInnerId) {
+            const table = document.getElementById(tableId);
+            const tableContainer = document.getElementById(containerId);
+            const scrollTop = document.getElementById(scrollTopId);
+            const scrollTopInner = document.getElementById(scrollTopInnerId);
+
+            if (!table || !tableContainer || !scrollTop || !scrollTopInner) {
+                return;
+            }
+
+            scrollTopInner.style.width = tableContainer.scrollWidth + 'px';
+
+            scrollTop.addEventListener('scroll', function() {
+                tableContainer.scrollLeft = scrollTop.scrollLeft;
+            });
+
+            tableContainer.addEventListener('scroll', function() {
+                scrollTop.scrollLeft = tableContainer.scrollLeft;
+            });
+
+            window.addEventListener('resize', function() {
+                scrollTopInner.style.width = tableContainer.scrollWidth + 'px';
+            });
+        }
+    </script>
+}
