@@ -377,12 +377,12 @@ public class IndexModel : PageModel
     {
         var providers = new[]
         {
-            new SelectListItem("SQL Server", DatabaseProviderType.SqlServer.ToString()),
-            new SelectListItem("PostgreSQL", DatabaseProviderType.PostgreSql.ToString()),
-            new SelectListItem("MySQL", DatabaseProviderType.MySql.ToString()),
             new SelectListItem("IBM Db2", DatabaseProviderType.IBMDb2.ToString()),
-            new SelectListItem("Oracle", DatabaseProviderType.Oracle.ToString()),
             new SelectListItem("Microsoft Access (.mdb, .accdb)", DatabaseProviderType.MicrosoftAccess.ToString()),
+            new SelectListItem("MySQL", DatabaseProviderType.MySql.ToString()),
+            new SelectListItem("Oracle", DatabaseProviderType.Oracle.ToString()),
+            new SelectListItem("PostgreSQL", DatabaseProviderType.PostgreSql.ToString()),
+            new SelectListItem("SQL Server", DatabaseProviderType.SqlServer.ToString()),
             new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true }
         };
 
