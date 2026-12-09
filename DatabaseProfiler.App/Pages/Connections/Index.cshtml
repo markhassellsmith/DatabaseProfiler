@@ -20,12 +20,12 @@
                 <div class="mb-3">
                     <label asp-for="Input.ProviderType" class="form-label">Database type</label>
                     <select asp-for="Input.ProviderType" class="form-select" asp-items="Model.DatabaseProviders" id="databaseProviderType"></select>
-                    <div class="form-text">SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, and Microsoft Access (.mdb/.accdb) are available now. SQLite is planned for an upcoming phase.</div>
+                    <div class="form-text">SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, Microsoft Access (.mdb/.accdb), and SQLite (.db/.sqlite/.sqlite3) are available for selection.</div>
                 </div>
                 <div class="mb-3" id="serverNameGroup">
                     <label asp-for="Input.ServerName" class="form-label">Server Name</label>
                     <input asp-for="Input.ServerName" class="form-control" id="serverName" />
-                    <div class="form-text">For Microsoft Access, this input is replaced by a Browse-only file selector.</div>
+                    <div class="form-text">For Microsoft Access or SQLite, this input is replaced by a Browse-only file selector.</div>
                 </div>
 
                 <div class="mb-3 d-none" id="accessFileGroup">
@@ -37,6 +37,17 @@
                     <input class="d-none" type="file" id="accessFilePicker" name="AccessDatabaseFile" accept=".mdb,.accdb" />
                     <div class="form-text" id="accessPathSecurityHint">The selected file name is shown here. Full local paths are hidden by browser security.</div>
                 </div>
+
+                <div class="mb-3 d-none" id="sqliteFileGroup">
+                    <label class="form-label">Database File</label>
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <button type="button" class="btn btn-outline-secondary" id="browseSqliteFileButton">Browse...</button>
+                        <span class="text-muted" id="selectedSqliteFileName" data-existing-file-name="@Model.SqliteSelectedFileName">@(string.IsNullOrWhiteSpace(Model.SqliteSelectedFileName) ? "No file selected." : $"Selected file: {Model.SqliteSelectedFileName}")</span>
+                    </div>
+                    <input class="d-none" type="file" id="sqliteFilePicker" name="SqliteDatabaseFile" accept=".db,.sqlite,.sqlite3" />
+                    <div class="form-text" id="sqlitePathSecurityHint">The selected file name is shown here. Full local paths are hidden by browser security.</div>
+                </div>
+
                 <div class="mb-3">
                     <label asp-for="Input.AuthenticationMethod" class="form-label">Authentication Method</label>
                     <select asp-for="Input.AuthenticationMethod" class="form-select" asp-items="Model.AuthenticationMethods" id="authenticationMethod"></select>
@@ -115,6 +126,10 @@
             const selectedAccessFileName = document.getElementById('selectedAccessFileName');
             const browseAccessFileButton = document.getElementById('browseAccessFileButton');
             const accessFilePicker = document.getElementById('accessFilePicker');
+            const sqliteFileGroup = document.getElementById('sqliteFileGroup');
+            const selectedSqliteFileName = document.getElementById('selectedSqliteFileName');
+            const browseSqliteFileButton = document.getElementById('browseSqliteFileButton');
+            const sqliteFilePicker = document.getElementById('sqliteFilePicker');
             const windowsTrustedValue = 'WindowsTrustedPassThrough';
             const userNamePasswordValue = 'SqlServer';
             const postgreSqlValue = 'PostgreSql';
@@ -122,8 +137,12 @@
             const mySqlValue = 'MySql';
             const ibmDb2Value = 'IBMDb2';
             const microsoftAccessValue = 'MicrosoftAccess';
+            const sqliteValue = 'Sqlite';
             let persistedAccessFileName = selectedAccessFileName && selectedAccessFileName.dataset
                 ? (selectedAccessFileName.dataset.existingFileName || '')
+                : '';
+            let persistedSqliteFileName = selectedSqliteFileName && selectedSqliteFileName.dataset
+                ? (selectedSqliteFileName.dataset.existingFileName || '')
                 : '';
             const connectionFields = connectionForm.querySelectorAll('input, select');
 
@@ -145,6 +164,10 @@
                     return 'MicrosoftAccess';
                 }
 
+                if (selectedProvider === sqliteValue) {
+                    return 'SQLite';
+                }
+
                 return sanitizeNamePart(selectedProviderLabel, 'Provider');
             };
 
@@ -164,6 +187,15 @@
                         fileName = accessFilePicker.files[0].name;
                     } else if (persistedAccessFileName) {
                         fileName = persistedAccessFileName;
+                    }
+
+                    serverPart = fileName;
+                } else if (selectedProvider === sqliteValue) {
+                    let fileName = '';
+                    if (sqliteFilePicker && sqliteFilePicker.files && sqliteFilePicker.files.length > 0) {
+                        fileName = sqliteFilePicker.files[0].name;
+                    } else if (persistedSqliteFileName) {
+                        fileName = persistedSqliteFileName;
                     }
 
                     serverPart = fileName;
@@ -212,14 +244,20 @@
 
                 const selectedProvider = providerType ? providerType.value : '';
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
+                const isSqliteProvider = selectedProvider === sqliteValue;
                 const useWindowsTrusted = authMethod && authMethod.value === windowsTrustedValue;
                 const hasSavedConnection = savedConnectionId && savedConnectionId.value.trim().length > 0;
                 const hasServerName = serverName.value.trim().length > 0;
                 const hasSelectedAccessFile = accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0;
+                const hasSelectedSqliteFile = sqliteFilePicker && sqliteFilePicker.files && sqliteFilePicker.files.length > 0;
                 const hasUserName = userName ? userName.value.trim().length > 0 : false;
                 const hasPassword = password ? password.value.trim().length > 0 : false;
                 const hasManualConnectionValues = useWindowsTrusted
-                    ? (isAccessProvider ? (hasSelectedAccessFile || hasServerName) : hasServerName)
+                    ? (isAccessProvider
+                        ? (hasSelectedAccessFile || hasServerName)
+                        : (isSqliteProvider
+                            ? (hasSelectedSqliteFile || hasServerName)
+                            : hasServerName))
                     : hasServerName && hasUserName && hasPassword;
 
                 connectButton.disabled = !(hasSavedConnection || hasManualConnectionValues);
@@ -292,7 +330,7 @@
             function applyProviderAuthenticationRules() {
                 const selectedProvider = providerType ? providerType.value : '';
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
-                const isWindowsOnlyProvider = selectedProvider === microsoftAccessValue;
+                const isWindowsOnlyProvider = selectedProvider === microsoftAccessValue || selectedProvider === sqliteValue;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
                 const passwordOption = Array.from(authMethod.options).find((option) => option.value === userNamePasswordValue);
 
@@ -317,15 +355,17 @@
                 const selectedProvider = providerType ? providerType.value : '';
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
+                const isSqliteProvider = selectedProvider === sqliteValue;
+                const isFileProvider = isAccessProvider || isSqliteProvider;
                 const useWindowsTrusted = authMethod.value === windowsTrustedValue;
 
-                credentialFields.classList.toggle('d-none', useWindowsTrusted || isAccessProvider);
-                passwordField.classList.toggle('d-none', useWindowsTrusted || isAccessProvider);
-                userName.disabled = useWindowsTrusted || isAccessProvider;
-                password.disabled = useWindowsTrusted || isAccessProvider;
+                credentialFields.classList.toggle('d-none', useWindowsTrusted || isFileProvider);
+                passwordField.classList.toggle('d-none', useWindowsTrusted || isFileProvider);
+                userName.disabled = useWindowsTrusted || isFileProvider;
+                password.disabled = useWindowsTrusted || isFileProvider;
 
                 if (serverNameGroup) {
-                    serverNameGroup.classList.toggle('d-none', isAccessProvider);
+                    serverNameGroup.classList.toggle('d-none', isFileProvider);
                 }
 
                 if (accessFileGroup) {
@@ -342,6 +382,20 @@
                     }
                 }
 
+                if (sqliteFileGroup) {
+                    sqliteFileGroup.classList.toggle('d-none', !isSqliteProvider);
+                }
+
+                if (selectedSqliteFileName) {
+                    if (isSqliteProvider && sqliteFilePicker && sqliteFilePicker.files && sqliteFilePicker.files.length > 0) {
+                        selectedSqliteFileName.textContent = `Selected file: ${sqliteFilePicker.files[0].name}`;
+                    } else if (isSqliteProvider && persistedSqliteFileName) {
+                        selectedSqliteFileName.textContent = `Selected file: ${persistedSqliteFileName}`;
+                    } else {
+                        selectedSqliteFileName.textContent = 'No file selected.';
+                    }
+                }
+
                 if (note) {
                     if (isPasswordOnlyProvider) {
                         const providerLabel = selectedProvider === mySqlValue
@@ -352,6 +406,8 @@
                         note.innerHTML = `${providerLabel} currently supports <em>user name/password authentication</em> only.`;
                     } else if (isAccessProvider) {
                         note.innerHTML = 'Microsoft Access uses a file-based connection and currently does not use this user name/password authentication mode.';
+                    } else if (isSqliteProvider) {
+                        note.innerHTML = 'SQLite uses a file-based connection and does not use this user name/password authentication mode.';
                     } else {
                         note.innerHTML = useWindowsTrusted
                             ? 'Windows trusted authentication pass-through is selected.'
@@ -380,6 +436,26 @@
                         selectedAccessFileName.textContent = accessFilePicker.files && accessFilePicker.files.length > 0
                             ? `Selected file: ${accessFilePicker.files[0].name}`
                             : (persistedAccessFileName ? `Selected file: ${persistedAccessFileName}` : 'No file selected.');
+                    }
+                    applySuggestedSavedConnectionName();
+                    updateConnectionState();
+                });
+            }
+
+            if (browseSqliteFileButton && sqliteFilePicker) {
+                browseSqliteFileButton.addEventListener('click', () => {
+                    sqliteFilePicker.click();
+                });
+
+                sqliteFilePicker.addEventListener('change', () => {
+                    if (sqliteFilePicker.files && sqliteFilePicker.files.length > 0) {
+                        persistedSqliteFileName = sqliteFilePicker.files[0].name;
+                    }
+
+                    if (selectedSqliteFileName) {
+                        selectedSqliteFileName.textContent = sqliteFilePicker.files && sqliteFilePicker.files.length > 0
+                            ? `Selected file: ${sqliteFilePicker.files[0].name}`
+                            : 'No file selected.';
                     }
                     applySuggestedSavedConnectionName();
                     updateConnectionState();

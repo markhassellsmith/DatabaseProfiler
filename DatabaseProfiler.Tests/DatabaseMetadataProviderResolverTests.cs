@@ -99,6 +99,28 @@ public sealed class DatabaseMetadataProviderResolverTests
     }
 
     [TestMethod]
+    public void Resolve_ReturnsSqliteProvider_ForSqliteProviderType()
+    {
+        var sqliteProvider = new SqliteMetadataProvider();
+        var resolver = CreateResolver(
+            new SqlServerMetadataProvider(),
+            new PostgreSqlMetadataProvider(),
+            new OracleMetadataProvider(),
+            new MySqlMetadataProvider(),
+            new Db2MetadataProvider(),
+            new MicrosoftAccessMetadataProvider(),
+            sqliteProvider);
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.Sqlite
+        };
+
+        var provider = resolver.Resolve(connection);
+
+        Assert.AreSame(sqliteProvider, provider);
+    }
+
+    [TestMethod]
     public void Resolve_ThrowsForUnsupportedProviderType()
     {
         var resolver = CreateResolver(new SqlServerMetadataProvider(), new PostgreSqlMetadataProvider(), new OracleMetadataProvider(), new MySqlMetadataProvider(), new Db2MetadataProvider(), new MicrosoftAccessMetadataProvider());
@@ -123,13 +145,14 @@ public sealed class DatabaseMetadataProviderResolverTests
         OracleMetadataProvider oracleProvider,
         MySqlMetadataProvider mySqlProvider,
         Db2MetadataProvider db2Provider,
-        MicrosoftAccessMetadataProvider microsoftAccessProvider)
+        MicrosoftAccessMetadataProvider microsoftAccessProvider,
+        SqliteMetadataProvider? sqliteProvider = null)
     {
         var placeholders = new[]
         {
             new NotYetImplementedMetadataProvider(DatabaseProviderType.Sqlite)
         };
 
-        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, oracleProvider, mySqlProvider, db2Provider, microsoftAccessProvider, placeholders);
+        return new DatabaseMetadataProviderResolver(sqlServerProvider, postgreSqlProvider, oracleProvider, mySqlProvider, db2Provider, microsoftAccessProvider, placeholders, sqliteProvider);
     }
 }

@@ -49,6 +49,25 @@ public sealed class ConnectionSessionModel
 
     public string BuildConnectionString(string? initialCatalog = "master")
     {
+        return ProviderType switch
+        {
+            DatabaseProviderType.Sqlite => BuildSqliteConnectionString(),
+            _ => BuildSqlServerConnectionString(initialCatalog)
+        };
+    }
+
+    private string BuildSqliteConnectionString()
+    {
+        if (string.IsNullOrWhiteSpace(ServerName))
+        {
+            throw new InvalidOperationException("SQLite database file path is required (ServerName must be set to file path).");
+        }
+
+        return SqliteConnectionBuilder.BuildConnectionString(ServerName);
+    }
+
+    private string BuildSqlServerConnectionString(string? initialCatalog)
+    {
         var builder = new SqlConnectionStringBuilder
         {
             ApplicationName = "DatabaseProfiler.App",

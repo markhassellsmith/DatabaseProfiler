@@ -11,6 +11,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
     private readonly MySqlMetadataProvider _mySqlProvider;
     private readonly Db2MetadataProvider _db2Provider;
     private readonly MicrosoftAccessMetadataProvider _microsoftAccessProvider;
+    private readonly SqliteMetadataProvider? _sqliteProvider;
     private readonly IReadOnlyDictionary<DatabaseProviderType, NotYetImplementedMetadataProvider> _notImplementedProviders;
 
     public DatabaseMetadataProviderResolver(
@@ -20,7 +21,8 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         MySqlMetadataProvider mySqlProvider,
         Db2MetadataProvider db2Provider,
         MicrosoftAccessMetadataProvider microsoftAccessProvider,
-        IEnumerable<NotYetImplementedMetadataProvider> notImplementedProviders)
+        IEnumerable<NotYetImplementedMetadataProvider> notImplementedProviders,
+        SqliteMetadataProvider? sqliteProvider = null)
     {
         _sqlServerProvider = sqlServerProvider;
         _postgreSqlProvider = postgreSqlProvider;
@@ -28,6 +30,7 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         _mySqlProvider = mySqlProvider;
         _db2Provider = db2Provider;
         _microsoftAccessProvider = microsoftAccessProvider;
+        _sqliteProvider = sqliteProvider;
         _notImplementedProviders = notImplementedProviders.ToDictionary(provider => provider.ProviderType);
     }
 
@@ -63,6 +66,11 @@ public sealed class DatabaseMetadataProviderResolver : IDatabaseMetadataProvider
         if (connection.ProviderType == DatabaseProviderType.MicrosoftAccess)
         {
             return _microsoftAccessProvider;
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.Sqlite && _sqliteProvider is not null)
+        {
+            return _sqliteProvider;
         }
 
         if (_notImplementedProviders.TryGetValue(connection.ProviderType, out var notImplementedProvider))

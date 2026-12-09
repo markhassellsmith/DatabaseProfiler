@@ -48,7 +48,16 @@ public sealed class DatabaseProviderCapabilitiesTests
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.ScriptExport));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Oracle, DatabaseFeature.Erd));
 
-        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.DatabaseListing));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.TableAndColumnDiscovery));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.ObjectBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.ScriptBrowser));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Relationships));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Constraints));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.ScriptExport));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Erd));
+        Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Profiling));
+        Assert.IsFalse(DatabaseProviderCapabilities.Supports(DatabaseProviderType.Sqlite, DatabaseFeature.Reporting));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.DatabaseListing));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.TableAndColumnDiscovery));
         Assert.IsTrue(DatabaseProviderCapabilities.Supports(DatabaseProviderType.MicrosoftAccess, DatabaseFeature.ObjectBrowser));

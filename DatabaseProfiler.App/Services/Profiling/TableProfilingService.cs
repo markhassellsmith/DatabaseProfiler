@@ -79,6 +79,17 @@ public sealed class TableProfilingService
                 cancellationToken);
         }
 
+        if (connection.ProviderType == DatabaseProviderType.Sqlite)
+        {
+            return await SqliteTableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                null,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
         if (string.IsNullOrWhiteSpace(connection.ServerName))
         {
             throw new InvalidOperationException("A server name is required before profiling can run.");
@@ -154,6 +165,17 @@ public sealed class TableProfilingService
         if (connection.ProviderType == DatabaseProviderType.MicrosoftAccess)
         {
             return await MicrosoftAccessTableProfilingService.ProfileTableAsync(
+                connection,
+                databaseName,
+                tables,
+                selectedTableSchemaName,
+                selectedTableName,
+                cancellationToken);
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.Sqlite)
+        {
+            return await SqliteTableProfilingService.ProfileTableAsync(
                 connection,
                 databaseName,
                 tables,

@@ -132,10 +132,18 @@ public class IndexModel : PageModel
         }
 
         var isAccessProvider = connection.ProviderType == DatabaseProviderType.MicrosoftAccess;
+        var isSqliteProvider = connection.ProviderType == DatabaseProviderType.Sqlite;
+        var isFileProvider = isAccessProvider || isSqliteProvider;
         DatabaseSelectionLabel = isAccessProvider
             ? "Select a database from the selected Access file:"
-            : "Select a database from the connected server:";
-        ConnectedServerName = isAccessProvider ? "Selected Access file" : connection.ServerName;
+            : isSqliteProvider
+                ? "Select a database from the selected SQLite file:"
+                : "Select a database from the connected server:";
+        ConnectedServerName = isAccessProvider
+            ? "Selected Access file"
+            : isSqliteProvider
+                ? SqliteConnectionBuilder.GetDisplayFileName(connection.ServerName)
+                : connection.ServerName;
 
         try
         {
@@ -144,19 +152,22 @@ public class IndexModel : PageModel
             var databaseNames = await provider.ListDatabasesAsync(connection, cancellationToken);
 
             DatabaseNames = new SelectList(databaseNames);
+            var displaySource = isSqliteProvider
+                ? SqliteConnectionBuilder.GetDisplayFileName(connection.ServerName)
+                : connection.ServerName;
             StatusMessage = databaseNames.Count == 0
-                ? (isAccessProvider
-                    ? "No databases were returned from the selected Access file."
-                    : $"No databases were returned from {connection.ServerName}.")
-                : (isAccessProvider
-                    ? $"Found {databaseNames.Count} database{(databaseNames.Count == 1 ? string.Empty : "s")} in the selected Access file."
-                    : $"Found {databaseNames.Count} databases from {connection.ServerName}.");
+                ? (isFileProvider
+                    ? $"No databases were returned from the selected {(isAccessProvider ? "Access" : "SQLite")} file."
+                    : $"No databases were returned from {displaySource}.")
+                : (isFileProvider
+                    ? $"Found {databaseNames.Count} database{(databaseNames.Count == 1 ? string.Empty : "s")} in the selected {(isAccessProvider ? "Access" : "SQLite")} file."
+                    : $"Found {databaseNames.Count} databases from {displaySource}.");
         }
         catch (DatabaseMetadataProviderException ex)
         {
             DatabaseNames = new SelectList(Array.Empty<string>());
-            StatusMessage = isAccessProvider
-                ? $"Could not load databases from the selected Access file: {ex.Message}"
+            StatusMessage = isFileProvider
+                ? $"Could not load databases from the selected {(isAccessProvider ? "Access" : "SQLite")} file: {ex.Message}"
                 : $"Could not load databases from {connection.ServerName}: {ex.Message}";
         }
         catch (InvalidOperationException ex)

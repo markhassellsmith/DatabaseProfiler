@@ -29,6 +29,9 @@ public class IndexModel : PageModel
     public IFormFile? AccessDatabaseFile { get; set; }
 
     [BindProperty]
+    public IFormFile? SqliteDatabaseFile { get; set; }
+
+    [BindProperty]
     public string? SelectedSavedConnectionId { get; set; }
 
     [BindProperty]
@@ -44,6 +47,8 @@ public class IndexModel : PageModel
     public string? ConnectionStatus { get; set; }
 
     public string? AccessSelectedFileName { get; private set; }
+
+    public string? SqliteSelectedFileName { get; private set; }
 
     public string? SavedConnectionStatusMessage { get; private set; }
 
@@ -76,6 +81,11 @@ public class IndexModel : PageModel
         {
             AccessSelectedFileName = GetFriendlyAccessFileName(existingConnection.ServerName);
         }
+
+        if (existingConnection.ProviderType == DatabaseProviderType.Sqlite)
+        {
+            SqliteSelectedFileName = GetFriendlySqliteFileName(existingConnection.ServerName);
+        }
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
@@ -102,6 +112,7 @@ public class IndexModel : PageModel
         ConnectedServerName = Input.ServerName;
 
         string? uploadedAccessFilePath = null;
+        string? uploadedSqliteFilePath = null;
 
         if (Input.ProviderType == DatabaseProviderType.MicrosoftAccess)
         {
@@ -131,9 +142,42 @@ public class IndexModel : PageModel
             }
         }
 
+        if (Input.ProviderType == DatabaseProviderType.Sqlite)
+        {
+            if (SqliteDatabaseFile is { Length: > 0 })
+            {
+                try
+                {
+                    uploadedSqliteFilePath = await SaveUploadedSqliteFileAsync(SqliteDatabaseFile, cancellationToken);
+                    Input.ServerName = uploadedSqliteFilePath;
+                    ConnectedServerName = SqliteDatabaseFile.FileName;
+                    SqliteSelectedFileName = SqliteDatabaseFile.FileName;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    ModelState.AddModelError(nameof(Input.ServerName), ex.Message);
+                    return Page();
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(Input.ServerName))
+            {
+                ModelState.AddModelError(nameof(Input.ServerName), "Select or create a SQLite database file (.db, .sqlite, or .sqlite3) using Browse.");
+                return Page();
+            }
+            else
+            {
+                SqliteSelectedFileName = GetFriendlySqliteFileName(Input.ServerName);
+            }
+        }
+
         if (Input.ProviderType == DatabaseProviderType.MicrosoftAccess && !string.IsNullOrWhiteSpace(Input.ServerName))
         {
             AccessSelectedFileName ??= GetFriendlyAccessFileName(Input.ServerName);
+        }
+
+        if (Input.ProviderType == DatabaseProviderType.Sqlite && !string.IsNullOrWhiteSpace(Input.ServerName))
+        {
+            SqliteSelectedFileName ??= GetFriendlySqliteFileName(Input.ServerName);
         }
 
         if (string.IsNullOrWhiteSpace(Input.ServerName))
@@ -153,10 +197,12 @@ public class IndexModel : PageModel
             return Page();
         }
 
-        if (Input.ProviderType == DatabaseProviderType.MicrosoftAccess
+        if ((Input.ProviderType == DatabaseProviderType.MicrosoftAccess
+             || Input.ProviderType == DatabaseProviderType.Sqlite)
             && Input.AuthenticationMethod != AuthenticationMethod.WindowsTrustedPassThrough)
         {
-            ModelState.AddModelError(nameof(Input.AuthenticationMethod), "Microsoft Access currently supports file-based connections without user name/password authentication.");
+            var providerName = DatabaseProviderCapabilities.GetDisplayName(Input.ProviderType);
+            ModelState.AddModelError(nameof(Input.AuthenticationMethod), $"{providerName} currently supports file-based connections without user name/password authentication.");
             return Page();
         }
 
@@ -183,7 +229,8 @@ public class IndexModel : PageModel
         }
         catch (DatabaseMetadataProviderException ex)
         {
-            TryDeleteUploadedAccessFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedSqliteFilePath);
 
             var providerMessage = ex.Message;
             if (Input.ProviderType == DatabaseProviderType.Oracle
@@ -198,13 +245,15 @@ public class IndexModel : PageModel
         }
         catch (InvalidOperationException ex)
         {
-            TryDeleteUploadedAccessFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedSqliteFilePath);
             ModelState.AddModelError(string.Empty, ex.Message);
             return Page();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteUploadedAccessFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedAccessFilePath);
+            TryDeleteUploadedFile(uploadedSqliteFilePath);
             ModelState.AddModelError(string.Empty, "Connection attempt was canceled.");
             return Page();
         }
@@ -341,11 +390,12 @@ public class IndexModel : PageModel
         {
             DatabaseProviderType.SqlServer => "SQLServer",
             DatabaseProviderType.MicrosoftAccess => "MicrosoftAccess",
+            DatabaseProviderType.Sqlite => "SQLite",
             _ => ToNamePart(DatabaseProviderCapabilities.GetDisplayName(payload.ProviderType), payload.ProviderType.ToString())
         };
 
-        var serverPart = payload.ProviderType == DatabaseProviderType.MicrosoftAccess
-            ? ToNamePart(GetFriendlyAccessFileName(payload.ServerName), "LocalFile")
+        var serverPart = payload.ProviderType is DatabaseProviderType.MicrosoftAccess or DatabaseProviderType.Sqlite
+            ? ToNamePart(GetFriendlyFileName(payload.ServerName), "LocalFile")
             : ToNamePart(payload.ServerName, "Server");
 
         var userPart = payload.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough
@@ -414,7 +464,33 @@ public class IndexModel : PageModel
         return savedPath;
     }
 
-    private static void TryDeleteUploadedAccessFile(string? uploadedFilePath)
+    private async Task<string> SaveUploadedSqliteFileAsync(IFormFile sqliteFile, CancellationToken cancellationToken)
+    {
+        var fileName = Path.GetFileName(sqliteFile.FileName);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            throw new InvalidOperationException("Select a valid SQLite .db, .sqlite, or .sqlite3 file.");
+        }
+
+        var extension = Path.GetExtension(fileName);
+        if (!string.Equals(extension, ".db", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(extension, ".sqlite", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(extension, ".sqlite3", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("SQLite file uploads must end in .db, .sqlite, or .sqlite3.");
+        }
+
+        var uploadDirectory = Path.Combine(_environment.ContentRootPath, "App_Data", "SqliteUploads");
+        Directory.CreateDirectory(uploadDirectory);
+
+        var savedPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}_{fileName}");
+        await using var targetStream = new FileStream(savedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        await sqliteFile.CopyToAsync(targetStream, cancellationToken);
+
+        return savedPath;
+    }
+
+    private static void TryDeleteUploadedFile(string? uploadedFilePath)
     {
         if (string.IsNullOrWhiteSpace(uploadedFilePath))
         {
@@ -437,6 +513,17 @@ public class IndexModel : PageModel
     }
 
     private static string? GetFriendlyAccessFileName(string? sourcePath)
+    {
+        return GetFriendlyFileName(sourcePath);
+    }
+
+    private static string? GetFriendlySqliteFileName(string? sourcePath)
+    {
+        var fileName = SqliteConnectionBuilder.GetDisplayFileName(sourcePath);
+        return string.IsNullOrWhiteSpace(fileName) ? null : fileName;
+    }
+
+    private static string? GetFriendlyFileName(string? sourcePath)
     {
         if (string.IsNullOrWhiteSpace(sourcePath))
         {

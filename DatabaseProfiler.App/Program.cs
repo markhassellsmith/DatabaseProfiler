@@ -44,7 +44,7 @@ builder.Services.AddSingleton<OracleMetadataProvider>();
 builder.Services.AddSingleton<MySqlMetadataProvider>();
 builder.Services.AddSingleton<Db2MetadataProvider>();
 builder.Services.AddSingleton<MicrosoftAccessMetadataProvider>();
-builder.Services.AddSingleton(new NotYetImplementedMetadataProvider(DatabaseProfiler.App.Models.DatabaseProviderType.Sqlite));
+builder.Services.AddSingleton<SqliteMetadataProvider>();
 builder.Services.AddSingleton<IDatabaseMetadataProviderResolver, DatabaseMetadataProviderResolver>();
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Discovery.SchemaDiscoveryService>();
 builder.Services.Configure<DatabaseProfiler.App.Services.Profiling.TableProfilingPolicyOptions>(builder.Configuration.GetSection("TableReports:Profiling"));

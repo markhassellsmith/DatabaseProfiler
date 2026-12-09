@@ -346,6 +346,25 @@
     <script>
         (() => {
             const exportForm = document.getElementById('script-export-form');
+            const sortAccordionItemsByLabel = (accordionId) => {
+                const accordion = document.getElementById(accordionId);
+                if (!accordion) {
+                    return;
+                }
+
+                const getLabel = (item) => {
+                    const button = item.querySelector('.accordion-header .accordion-button');
+                    const text = button && button.textContent ? button.textContent : '';
+                    return text.split('(')[0].trim();
+                };
+
+                const items = Array.from(accordion.children)
+                    .filter((child) => child.classList && child.classList.contains('accordion-item'));
+
+                items
+                    .sort((left, right) => getLabel(left).localeCompare(getLabel(right), undefined, { sensitivity: 'base' }))
+                    .forEach((item) => accordion.appendChild(item));
+            };
             const progressCard = document.getElementById('script-export-progress');
             const progressBar = document.getElementById('script-export-progress-bar');
             const progressStatus = document.getElementById('script-export-status');
@@ -626,6 +645,7 @@
                 }
             });
 
+            sortAccordionItemsByLabel('script-export-accordion');
             updateDownloadButtonState();
         })();
     </script>

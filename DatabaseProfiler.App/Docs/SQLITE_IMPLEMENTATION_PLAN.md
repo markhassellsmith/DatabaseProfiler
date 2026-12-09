@@ -20,6 +20,8 @@ As part of SQLite implementation, we introduce a **user-selectable script genera
 
 **Two Generation Modes:**
 
+> **Standards baseline:** The portable `ANSI SQL Standard` mode targets the common SQL-92 (ANSI SQL:1992) DDL subset. It uses portable statements and types such as `CREATE TABLE`, `PRIMARY KEY`, `FOREIGN KEY`, `NOT NULL`, `UNIQUE`, `CHECK`, `DEFAULT`, `CREATE INDEX`, `VARCHAR`, `DECIMAL`, `SMALLINT`, and double-quoted identifiers. Platform-specific extensions such as `IDENTITY`, `SERIAL`, `AUTO_INCREMENT`, and `GENERATED AS IDENTITY` are excluded and belong in the target-platform mode.
+
 | Mode | Description | Use Case | Example |
 |------|-------------|----------|---------|
 | **ANSI SQL Standard** | Portable, universal syntax; works on 80%+ of platforms without modification; includes helpful comments | Development, schema export, platform-agnostic documentation | Generated from SQLite, runs on SQL Server/PostgreSQL/Oracle/MySQL/Db2 with minimal adaptation |
@@ -704,7 +706,7 @@ public sealed class SqliteDdlReconstructor
 
 **Strategy: Generate portable SQL that works on all target platforms**
 
-The reconstructed DDL uses **ANSI SQL standard syntax** to maximize compatibility across all target databases (SQL Server, PostgreSQL, Oracle, MySQL, Db2, etc.).
+The reconstructed DDL uses **ANSI SQL standard syntax** based on the common SQL-92 (ANSI SQL:1992) DDL subset to maximize compatibility across all target databases (SQL Server, PostgreSQL, Oracle, MySQL, Db2, etc.). If a requested construct is not portable within that baseline, it should either be omitted with a documented adaptation note or emitted only in target-platform-specific mode; it must not be silently presented as portable ANSI SQL.
 
 **Key Principle:**
 - Generate standard ANSI SQL that requires minimal changes for target platforms

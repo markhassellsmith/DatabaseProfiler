@@ -4,6 +4,8 @@
 
 **Script Generation Modes** is a system-wide feature that allows users to generate database DDL scripts in either **ANSI SQL Standard** or **Target Platform-Specific** format. This document outlines the architecture, implementation, and integration across all database providers.
 
+> **Standards baseline:** The `ANSI SQL Standard` mode targets the common SQL-92 (ANSI SQL:1992) DDL subset. Platform-specific extensions such as `IDENTITY`, `SERIAL`, `AUTO_INCREMENT`, and `GENERATED AS IDENTITY` are excluded and belong in `Target Platform-Specific` mode.
+
 **Status:** Proposed for SQLite launch; retrofittable to all existing providers
 **Timeline:** Initial implementation with SQLite (Phase 1); retrofit existing providers (Phase 2+)
 **Scope:** All providers that support DDL generation (DiscoverObjectScriptAsync)

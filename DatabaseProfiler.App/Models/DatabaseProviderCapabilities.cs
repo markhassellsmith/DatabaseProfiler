@@ -51,7 +51,15 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Erd,
-            DatabaseProviderType.Sqlite => false,
+            DatabaseProviderType.Sqlite => feature is DatabaseFeature.DatabaseListing
+                or DatabaseFeature.TableAndColumnDiscovery
+                or DatabaseFeature.ObjectBrowser
+                or DatabaseFeature.ScriptBrowser
+                or DatabaseFeature.Profiling
+                or DatabaseFeature.Relationships
+                or DatabaseFeature.Constraints
+                or DatabaseFeature.ScriptExport
+                or DatabaseFeature.Erd,
             DatabaseProviderType.MicrosoftAccess => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser

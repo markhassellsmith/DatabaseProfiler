@@ -20,13 +20,16 @@ public class ContextBreadcrumbViewComponent : ViewComponent
         var model = new ContextBreadcrumbViewModel
         {
             ProviderName = DatabaseProviderCapabilities.GetDisplayName(providerType),
-            ServerName = providerType == DatabaseProviderType.MicrosoftAccess
-                ? FormatAccessSourceName(connection?.ServerName)
-                : connection?.ServerName,
-            ServerLabel = providerType == DatabaseProviderType.MicrosoftAccess ? "File" : "Server",
+            ServerName = providerType switch
+            {
+                DatabaseProviderType.MicrosoftAccess => FormatAccessSourceName(connection?.ServerName),
+                DatabaseProviderType.Sqlite => SqliteConnectionBuilder.GetDisplayFileName(connection?.ServerName),
+                _ => connection?.ServerName
+            },
+            ServerLabel = providerType is DatabaseProviderType.MicrosoftAccess or DatabaseProviderType.Sqlite ? "File" : "Server",
             DatabaseName = connection?.SelectedDatabaseName,
             SupportsSchemaScopes = supportsSchemas,
-            UsesNoSchemaScope = providerType == DatabaseProviderType.MicrosoftAccess,
+            UsesNoSchemaScope = providerType is DatabaseProviderType.MicrosoftAccess or DatabaseProviderType.Sqlite,
             SchemaName = supportsSchemas ? connection?.SelectedSchemaScope : null,
             ObjectKind = showObjectForPath ? connection?.SelectedObjectKind : null,
             ObjectSchemaName = showObjectForPath ? connection?.SelectedObjectSchemaName : null,
