@@ -383,7 +383,7 @@ public class IndexModel : PageModel
             new SelectListItem("Oracle", DatabaseProviderType.Oracle.ToString()),
             new SelectListItem("PostgreSQL", DatabaseProviderType.PostgreSql.ToString()),
             new SelectListItem("SQL Server", DatabaseProviderType.SqlServer.ToString()),
-            new SelectListItem("SQLite (coming soon)", DatabaseProviderType.Sqlite.ToString()) { Disabled = true }
+            new SelectListItem("SQLite (.db, .sqlite, .sqlite3)", DatabaseProviderType.Sqlite.ToString())
         };
 
         return new SelectList(providers, "Value", "Text", DatabaseProviderType.SqlServer.ToString());
