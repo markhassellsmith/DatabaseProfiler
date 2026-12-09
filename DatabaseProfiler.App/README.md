@@ -33,13 +33,13 @@ After clicking on the Production.Product table in the Object Browser's list of t
 
 By clicking on Data Profile on the top menu, you can analyze row counts, null and distinct values, numeric and date ranges, text lengths, and common-value frequencies. Profiling settings let you control sampling and execution limits.
 
-![Table profiling results](Docs/screenshots/feature-data-profiling.png)
+![Table profiling results](Docs/screenshots/feature-data-profile.png)
 
 ## Relationships and constraints
 
-Review declared foreign keys alongside suggested relationships inferred from metadata. Inspect keys, unique and check constraints, and export relationship or constraint summaries.
+Review the declared foreign keys alongside suggested relationships inferred from metadata. Inspect keys, unique and check constraints, and export relationship or constraint summaries.
 
-![Relationship and constraint browser](Docs/screenshots/feature-relationships.png)
+![Relationship and constraint browsers](Docs/screenshots/feature-relationships.png)
 
 ## Entity-relationship diagrams
 
@@ -55,9 +55,9 @@ Create Excel reports for tables, relationships, and constraints, or package sele
 
 ## Preferences
 
-Choose from four themes and adjust report and export behavior to suit your workflow.
+Choose from four themes and adjust report and export settings to suit your workflow.
 
-![Application settings and theme options](Docs/screenshots/feature-settings.png)
+![Settings and Thems](Docs/screenshots/settings-themes.png)
 
 ## Run locally
 
