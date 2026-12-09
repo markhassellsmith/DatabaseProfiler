@@ -10,6 +10,142 @@ This document outlines the implementation strategy for adding SQLite support to 
 
 ---
 
+## Architectural Enhancement: Script Generation Mode Setting
+
+### System-Wide DDL Generation Mode Selection
+
+As part of SQLite implementation, we should introduce a **user-selectable script generation mode** that applies system-wide to all providers that generate DDL scripts (SQL Server, PostgreSQL, Oracle, MySQL, Db2, Access, SQLite).
+
+**Two Generation Modes:**
+
+| Mode | Description | Use Case | Example |
+|------|-------------|----------|---------|
+| **ANSI SQL Standard** | Portable, universal syntax; works on 80%+ of platforms without modification; includes helpful comments | Development, schema export, platform-agnostic documentation | Generated from SQLite, runs on SQL Server/PostgreSQL/Oracle/MySQL/Db2 with minimal adaptation |
+| **Target Platform-Specific** | Optimized for specific platform; uses all native features, syntax, performance optimizations | Direct execution on target platform; production SQL; maximum performance | SQLite → SQL Server: uses T-SQL (IDENTITY, sp_*, @@IDENTITY); → PostgreSQL: uses PL/pgSQL (SERIAL, schema qualification) |
+
+### UI/UX Integration
+
+**Script Browser Location:**
+
+```
+Script Browser Tab
+├─ [Dropdown] Script Generation Mode: [ANSI SQL Standard | Target Platform]
+├─ [Copy Button] | [Download Button] | [Print Button]
+└─ [DDL Script Editor]
+    ├─ CREATE TABLE ... (formatted with syntax highlighting)
+    ├─ CREATE INDEX ...
+    └─ CREATE VIEW ...
+```
+
+**Expected Behavior:**
+
+1. **Default Mode:** ANSI SQL Standard (safe for all platforms)
+2. **Mode Change:** Regenerates all visible DDL scripts instantly
+3. **Persistence:** User preference saved in profile/settings
+4. **Applies To:**
+   - CREATE TABLE statements
+   - CREATE INDEX statements
+   - CREATE VIEW statements
+   - CREATE TRIGGER statements
+   - CREATE PROCEDURE statements (where applicable)
+
+### Implementation Scope
+
+**Phase 1 (SQLite Launch):**
+- ✅ Implement ANSI SQL standard generation (documented above)
+- 🔄 Add "Script Generation Mode" dropdown to Script Browser UI (Connections page)
+- 🔄 Store user preference (Application Settings or UserProfile)
+- 🔄 Wire up mode selection to trigger DDL regeneration
+
+**Phase 2+ (Retrofit Existing Providers - Future):**
+- Enhance `IDatabaseMetadataProvider.DiscoverObjectScriptAsync()` to accept `ScriptGenerationMode` parameter
+- SQL Server provider: Generate ANSI SQL standard (currently produces T-SQL only)
+- PostgreSQL provider: Implement ANSI SQL standard generation
+- Oracle provider: Implement ANSI SQL standard generation
+- MySQL provider: Implement ANSI SQL standard generation
+- Db2 provider: Implement ANSI SQL standard generation
+- Access provider: Implement ANSI SQL standard generation (if supported)
+
+### Benefits
+
+✅ **Immediate (SQLite):**
+- Users can export ANSI SQL from SQLite for safe multi-platform migration
+- Users can generate SQL Server T-SQL from SQLite for direct import to SQL Server
+
+✅ **Long-term (All Providers):**
+- Unified data migration across any source → any target platform
+- Users get both "portable" and "optimized" DDL from same source
+- SQL Server users can generate ANSI SQL to migrate to PostgreSQL
+- PostgreSQL users can generate Oracle-specific SQL for Oracle targets
+- Establishes DatabaseProfiler as comprehensive schema migration tool
+
+### Example: SQLite Posts Table
+
+**Mode 1: ANSI SQL Standard (default)**
+```sql
+-- Standard SQL, portable across all platforms
+-- Platform-specific adaptations documented in comments
+
+CREATE TABLE posts (
+    id INT NOT NULL PRIMARY KEY,
+    author_id INT NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    content VARCHAR(255),
+    published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- Note: Auto-increment syntax varies by platform:
+    --   SQL Server: id INT IDENTITY(1,1) NOT NULL PRIMARY KEY
+    --   PostgreSQL: id SERIAL NOT NULL PRIMARY KEY
+    --   Oracle: id NUMBER(10,0) + CREATE SEQUENCE
+    --   MySQL: id INT AUTO_INCREMENT NOT NULL PRIMARY KEY
+    --   Db2: id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+CREATE UNIQUE INDEX idx_posts_author_title ON posts(author_id, title);
+```
+
+**Mode 2: Target Platform (SQL Server T-SQL)**
+```sql
+-- SQL Server T-SQL dialect, optimized for immediate execution
+
+CREATE TABLE [dbo].[posts] (
+    [id] INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+    [author_id] INT NOT NULL,
+    [title] VARCHAR(255) NOT NULL,
+    [content] VARCHAR(255),
+    [published_at] TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT [fk_posts_author_id] FOREIGN KEY ([author_id]) REFERENCES [dbo].[authors]([id])
+);
+
+CREATE UNIQUE NONCLUSTERED INDEX [idx_posts_author_title]
+    ON [dbo].[posts]([author_id], [title]);
+
+-- Enable identity insert for data migration:
+SET IDENTITY_INSERT [dbo].[posts] ON;
+-- ... INSERT statements ...
+SET IDENTITY_INSERT [dbo].[posts] OFF;
+```
+
+**Mode 2: Target Platform (PostgreSQL PL/pgSQL)**
+```sql
+-- PostgreSQL dialect, optimized for immediate execution
+
+CREATE TABLE posts (
+    id SERIAL NOT NULL PRIMARY KEY,
+    author_id INTEGER NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    content VARCHAR(255),
+    published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+CREATE UNIQUE INDEX idx_posts_author_title ON posts(author_id, title);
+
+-- Get last inserted ID: SELECT currval('posts_id_seq');
+```
+
+---
+
 ## Phase 1: Foundation & Connection String Handling
 
 ### 1.1 Add NuGet Package
