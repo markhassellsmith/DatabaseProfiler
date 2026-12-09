@@ -133,38 +133,65 @@ public class DatabaseScriptPreferences
 
 ### 5. Script Browser UI Component
 
-**Location:** `DatabaseProfiler.App/Pages/[Area]/ScriptBrowser.cshtml` (or similar)
+**Location:** Script Browser pages remain clean and focused; no mode selector dropdown shown per-screen
 
-**UI Layout:**
+**Script Browser Display (Clean, Non-Intrusive):**
 ```
 ┌─────────────────────────────────────────────────────────┐
 │ Script Browser - [Table Name]                           │
 ├─────────────────────────────────────────────────────────┤
-│ Script Mode: [Dropdown ▼]                               │
-│   ○ ANSI SQL Standard (portable, works on all platforms)│
-│   ○ Target Platform-Specific (optimized for execution)  │
-│                                                          │
 │ [Copy] [Download] [Execute] [Help]                      │
 ├─────────────────────────────────────────────────────────┤
-│ ┌─── DDL Script ─────────────────────────────────────┐ │
+│ ┌─── DDL Script (ANSI SQL Standard) ────────────────┐ │
 │ │ CREATE TABLE posts (                               │ │
 │ │   id INT NOT NULL PRIMARY KEY,                     │ │
 │ │   ...                                              │ │
 │ │ );                                                 │ │
 │ │                                                    │ │
 │ │ CREATE INDEX idx_posts_author ...                 │ │
+│ │ -- Note: See Platform Adaptation Guide for        │ │
+│ │ -- target-specific syntax adjustments             │ │
 │ └────────────────────────────────────────────────────┘ │
 │                                                          │
 │ [Platform Adaptation Guide] [Copy to Clipboard] [Close] │
 └─────────────────────────────────────────────────────────┘
 ```
 
-**Interactions:**
-1. User selects Script Generation Mode dropdown
-2. Script Browser calls `DiscoverObjectScriptAsync()` with selected mode
-3. DDL regenerates instantly
-4. Mode preference saved to user settings
-5. Next time user opens Script Browser, same mode is selected
+**Key Design:** The script mode is not visible/selectable here. It's purely set once in Settings.
+
+### 5b. Settings UI Component
+
+**Location:** `DatabaseProfiler.App/Pages/Settings/Index.cshtml` (or similar settings page)
+
+**Settings Section: Database Script Generation**
+```
+┌─────────────────────────────────────────────────────────┐
+│ ⚙️ DATABASE SCRIPT GENERATION                            │
+├─────────────────────────────────────────────────────────┤
+│                                                          │
+│ ○ ANSI SQL Standard (default)                           │
+│   Portable SQL works on 80%+ of platforms without       │
+│   modification. Includes helpful adaptation comments.   │
+│                                                          │
+│ ○ Target Platform-Specific                              │
+│   Optimized SQL for direct execution on specific        │
+│   DBMS (SQL Server T-SQL, PostgreSQL, Oracle, etc.)     │
+│                                                          │
+│ ℹ️ This setting applies to all DDL script generation    │
+│    across all database providers.                        │
+│                                                          │
+│ [Learn More: Platform Adaptation Guide] [Help]          │
+│                                                          │
+│ [Save] [Cancel]                                         │
+└─────────────────────────────────────────────────────────┘
+```
+
+**Behavior:**
+1. User sets preference once in Settings (not intrusive)
+2. All Script Browser windows use this setting without displaying mode selector
+3. Script header shows which mode is active: "DDL Script (ANSI SQL Standard)"
+4. Preference persisted across sessions
+5. User can change anytime in Settings without affecting current workflow
 
 ### 6. Implementation Strategy by Provider
 
@@ -216,38 +243,44 @@ public class DatabaseScriptPreferences
 
 **Scenario:** DBA wants to document schema in a format that works everywhere
 
-1. Open Script Browser
-2. Set Script Generation Mode: **ANSI SQL Standard**
-3. Click "Download" → saves portable SQL file
-4. User can run on any platform with minimal adaptation
+1. Open Settings → Database Script Generation
+2. Select: **ANSI SQL Standard**
+3. Click Save
+4. Open Script Browser for any table
+5. Click "Download" → saves portable SQL file
+6. User can run on any platform with minimal adaptation
 
-**Result:** SQL that works on 80%+ of platforms without editing
+**Result:** SQL that works on 80%+ of platforms without editing (applies to all scripts going forward)
 
 ### Workflow 2: Generate Platform-Specific SQL for Direct Execution
 
 **Scenario:** DBA is migrating SQLite to SQL Server production
 
-1. Connect to source SQLite database
-2. Open Script Browser for target table
-3. Set Script Generation Mode: **Target Platform-Specific → SQL Server**
-4. Click "Copy" or "Download"
-5. Paste directly into SQL Server Management Studio
-6. Run as-is; schema migrates with 100% fidelity
+1. Open Settings → Database Script Generation
+2. Select: **Target Platform-Specific**
+3. Click Save
+4. Connect to source SQLite database
+5. Open Script Browser for target table
+6. Click "Copy" or "Download"
+7. Paste directly into SQL Server Management Studio
+8. Run as-is; schema migrates with 100% fidelity
 
-**Result:** Production-ready SQL optimized for target platform
+**Result:** Production-ready SQL optimized for target platform (applies to all scripts)
 
 ### Workflow 3: Cross-Platform Migration with Adaptation
 
-**Scenario:** Migrating from SQL Server to PostgreSQL
+**Scenario:** Migrating from SQL Server to PostgreSQL, need portable intermediate format
 
-1. Connect to source SQL Server database
-2. Open Script Browser for target table
-3. Set Script Generation Mode: **ANSI SQL Standard**
-4. Click "Download" → saves portable SQL
-5. Use Platform Adaptation Guide to adjust auto-increment syntax
-6. Run on PostgreSQL; schema migrates with minimal edits
+1. Open Settings → Database Script Generation
+2. Select: **ANSI SQL Standard**
+3. Click Save
+4. Connect to source SQL Server database
+5. Open Script Browser for target table
+6. Click "Download" → saves portable SQL
+7. Use Platform Adaptation Guide to adjust auto-increment syntax (IDENTITY → SERIAL)
+8. Run on PostgreSQL; schema migrates with minimal edits
 
-**Result:** 80%+ of SQL ready; user adapts platform-specific features
+**Result:** 80%+ of SQL ready; user adapts platform-specific features using documented guide
 
 ---
 
@@ -257,9 +290,10 @@ public class DatabaseScriptPreferences
 - [x] Design ScriptGenerationMode enum
 - [x] Document ANSI SQL approach and platform adaptations (this PR)
 - [ ] Implement SQLite DDL reconstruction for ANSI SQL Standard mode
-- [ ] Add "Script Generation Mode" dropdown to Script Browser UI
-- [ ] Wire up mode selection to DDL regeneration
-- [ ] Store user preference in settings
+- [ ] Add "Database Script Generation" setting to Settings UI (radio buttons: ANSI SQL Standard | Target Platform-Specific)
+- [ ] Wire up setting to DDL generation (call DiscoverObjectScriptAsync with selected mode)
+- [ ] Store user preference in settings (persisted across sessions)
+- [ ] Update Script Browser header to show active mode: "DDL Script (ANSI SQL Standard)" or similar
 - [ ] Test both modes with SQLite test database
 
 ### Phase 2: Retrofit Existing Providers (Next Sprint+)
@@ -273,10 +307,10 @@ public class DatabaseScriptPreferences
 - [ ] Update all provider tests to verify both modes
 
 ### Phase 3: UX Enhancements (Future)
-- [ ] Add "Platform Adaptation Guide" link in Script Browser
-- [ ] Add tooltips explaining each mode
-- [ ] Add "Copy with Platform Comments" option
-- [ ] Add "Export to Target Format" wizard (let user select target platform)
+- [ ] Add "Platform Adaptation Guide" link in Script Browser help
+- [ ] Add tooltips in Settings explaining each mode
+- [ ] Add "Copy with Platform Comments" option to Script Browser
+- [ ] Add "Export to Target Format" wizard (let user select target platform during export)
 - [ ] Add "Migration Preview" mode (show before/after for target platform)
 
 ---
@@ -295,14 +329,17 @@ public class DatabaseScriptPreferences
 
 - [x] ScriptGenerationMode enum designed
 - [x] Architecture documented (this file)
-- [x] Integration points identified (IDatabaseMetadataProvider, UI, settings)
-- [ ] SQLite implementation includes both modes
-- [ ] Script Browser UI shows mode dropdown
+- [x] Integration points identified (IDatabaseMetadataProvider, Settings UI)
+- [ ] SQLite implementation includes both ANSI SQL Standard and Target Platform-Specific modes
+- [ ] Settings UI displays "Database Script Generation" section with mode radio buttons
+- [ ] Script Browser header shows active mode (non-intrusive, read-only)
 - [ ] User preference persisted across sessions
+- [ ] Mode change in Settings affects all subsequent Script Browser windows
 - [ ] All 153+ existing tests pass
 - [ ] SQLite-specific tests verify both ANSI and SQLite-native modes
 - [ ] Platform Adaptation Guide integrated into Script Browser help
 - [ ] Future retrofit plan documented for existing providers
+- [ ] No disruption to existing Script Browser workflow; setting is centralized in Settings UI
 
 ---
 

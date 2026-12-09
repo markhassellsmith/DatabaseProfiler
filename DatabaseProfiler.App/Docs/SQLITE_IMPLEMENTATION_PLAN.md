@@ -14,48 +14,57 @@ This document outlines the implementation strategy for adding SQLite support to 
 
 ### System-Wide DDL Generation Mode Selection
 
-As part of SQLite implementation, we should introduce a **user-selectable script generation mode** that applies system-wide to all providers that generate DDL scripts (SQL Server, PostgreSQL, Oracle, MySQL, Db2, Access, SQLite).
+As part of SQLite implementation, we introduce a **user-selectable script generation mode** that applies system-wide to all providers that generate DDL scripts (SQL Server, PostgreSQL, Oracle, MySQL, Db2, Access, SQLite).
+
+**Location:** Settings UI (Application Settings) — not intrusive on per-screen workflows
 
 **Two Generation Modes:**
 
 | Mode | Description | Use Case | Example |
 |------|-------------|----------|---------|
 | **ANSI SQL Standard** | Portable, universal syntax; works on 80%+ of platforms without modification; includes helpful comments | Development, schema export, platform-agnostic documentation | Generated from SQLite, runs on SQL Server/PostgreSQL/Oracle/MySQL/Db2 with minimal adaptation |
-| **Target Platform-Specific** | Optimized for specific platform; uses all native features, syntax, performance optimizations | Direct execution on target platform; production SQL; maximum performance | SQLite → SQL Server: uses T-SQL (IDENTITY, sp_*, @@IDENTITY); → PostgreSQL: uses PL/pgSQL (SERIAL, schema qualification) |
+| **Target Platform-Specific** | Optimized for specific platform; uses all native features, syntax, performance optimizations | Direct execution on target platform; production SQL; maximum performance | SQLite → SQL Server: uses T-SQL (IDENTITY, dbo schema, brackets, nonclustered indexes) |
 
 ### UI/UX Integration
 
-**Script Browser Location:**
+**Settings Page Location:**
 
 ```
-Script Browser Tab
-├─ [Dropdown] Script Generation Mode: [ANSI SQL Standard | Target Platform]
-├─ [Copy Button] | [Download Button] | [Print Button]
-└─ [DDL Script Editor]
-    ├─ CREATE TABLE ... (formatted with syntax highlighting)
-    ├─ CREATE INDEX ...
-    └─ CREATE VIEW ...
+Settings
+├─ Database Script Generation
+│  ├─ ○ ANSI SQL Standard (default) - Portable across all platforms
+│  └─ ○ Target Platform-Specific - Optimized for direct execution
+│
+└─ [Learn More: Platform Adaptation Guide] [Help]
+```
+
+**Script Browser Display (Clean):**
+
+```
+Script Browser - [Table Name]
+├─ [Copy] [Download] [Execute] [Help]
+├─ ┌─── DDL Script (ANSI SQL Standard) ────────┐
+│  │ CREATE TABLE posts ( ... );                │
+│  └────────────────────────────────────────────┘
+└─ [Platform Adaptation Guide] [Close]
 ```
 
 **Expected Behavior:**
 
 1. **Default Mode:** ANSI SQL Standard (safe for all platforms)
-2. **Mode Change:** Regenerates all visible DDL scripts instantly
-3. **Persistence:** User preference saved in profile/settings
-4. **Applies To:**
-   - CREATE TABLE statements
-   - CREATE INDEX statements
-   - CREATE VIEW statements
-   - CREATE TRIGGER statements
-   - CREATE PROCEDURE statements (where applicable)
+2. **Setting Location:** Settings UI (centralized, not intrusive)
+3. **Persistence:** User preference saved across sessions
+4. **Script Browser Update:** Shows active mode in header ("DDL Script (ANSI SQL Standard)")
+5. **Applies To:** All DDL generation (CREATE TABLE, INDEX, VIEW, TRIGGER, PROCEDURE)
 
 ### Implementation Scope
 
 **Phase 1 (SQLite Launch):**
-- ✅ Implement ANSI SQL standard generation (documented above)
-- 🔄 Add "Script Generation Mode" dropdown to Script Browser UI (Connections page)
-- 🔄 Store user preference (Application Settings or UserProfile)
-- 🔄 Wire up mode selection to trigger DDL regeneration
+- ✅ Implement ANSI SQL standard generation (documented below)
+- 🔄 Add "Database Script Generation" setting to Settings UI
+- 🔄 Store user preference (Application Settings)
+- 🔄 Wire up setting to trigger DDL regeneration with selected mode
+- 🔄 Update Script Browser header to show active mode
 
 **Phase 2+ (Retrofit Existing Providers - Future):**
 - Enhance `IDatabaseMetadataProvider.DiscoverObjectScriptAsync()` to accept `ScriptGenerationMode` parameter
