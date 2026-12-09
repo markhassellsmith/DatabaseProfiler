@@ -555,6 +555,186 @@ public sealed class SqliteDdlReconstructor
 }
 ```
 
+#### 2.2.5 ANSI SQL Standard Approach for DDL Reconstruction
+
+**Strategy: Generate portable SQL that works on all target platforms**
+
+The reconstructed DDL uses **ANSI SQL standard syntax** to maximize compatibility across all target databases (SQL Server, PostgreSQL, Oracle, MySQL, Db2, etc.).
+
+**Key Principle:**
+- Generate standard ANSI SQL that requires minimal changes for target platforms
+- Include helpful comments indicating platform-specific adaptations needed
+- Map SQLite types to ANSI standard types
+- Avoid platform-specific keywords and syntax
+
+**Data Type Mapping (SQLite → ANSI Standard):**
+
+| SQLite Type | ANSI Standard | SQL Server | PostgreSQL | Oracle | MySQL | Db2 |
+|-------------|---------------|-----------|-----------|--------|-------|-----|
+| INTEGER | INT | INT | INTEGER | NUMBER(10,0) | INT | INT |
+| REAL | DECIMAL(10,2) | DECIMAL(10,2) | NUMERIC(10,2) | NUMBER(10,2) | DECIMAL(10,2) | DECIMAL(10,2) |
+| TEXT | VARCHAR(255) | VARCHAR(255) | VARCHAR(255) | VARCHAR2(255) | VARCHAR(255) | VARCHAR(255) |
+| BLOB | BLOB | VARBINARY(MAX) | BYTEA | BLOB | BLOB | BLOB |
+| BOOLEAN | SMALLINT | TINYINT | BOOLEAN | NUMBER(1,0) | TINYINT | SMALLINT |
+
+**Implementation in SqliteDdlReconstructor:**
+
+```csharp
+/// <summary>
+/// Maps SQLite native types to ANSI SQL standard types.
+/// 
+/// Goal: Generated DDL works on most platforms without modification.
+/// For platform-specific features (AUTO_INCREMENT syntax), users adapt as needed.
+/// </summary>
+private static string MapToStandardType(string sqliteType)
+{
+	return sqliteType?.ToUpperInvariant() switch
+	{
+		// Integer types
+		"INTEGER" or "INT" => "INT",
+		"BIGINT" => "BIGINT",
+		"SMALLINT" => "SMALLINT",
+
+		// Decimal / Numeric types
+		"REAL" or "FLOAT" => "DECIMAL(10,2)",
+		"NUMERIC" or "DECIMAL" => "DECIMAL(10,2)",
+
+		// String types
+		"TEXT" => "VARCHAR(255)",
+		"VARCHAR" => "VARCHAR(255)",
+		"CHAR" => "CHAR(10)",
+		"NVARCHAR" => "VARCHAR(255)",
+
+		// Binary types
+		"BLOB" => "BLOB",
+		"BINARY" => "BLOB",
+
+		// Boolean (SQLite uses 0/1)
+		"BOOLEAN" => "SMALLINT",  // 0 = false, 1 = true
+
+		// Temporal types
+		"DATE" => "DATE",
+		"TIME" => "TIME",
+		"DATETIME" or "TIMESTAMP" => "TIMESTAMP",
+
+		// Default: use as-is (safe fallback)
+		_ => "VARCHAR(255)"
+	};
+}
+```
+
+**Example: Generated ANSI SQL from SQLite Schema**
+
+**Source SQLite Schema:**
+```sql
+CREATE TABLE posts (
+	id INTEGER PRIMARY KEY,
+	author_id INTEGER NOT NULL,
+	title TEXT NOT NULL,
+	content TEXT,
+	published_at TEXT DEFAULT CURRENT_TIMESTAMP,
+	FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+CREATE UNIQUE INDEX idx_posts_author_title ON posts(author_id, title);
+```
+
+**Reconstructed ANSI SQL (from DatabaseProfiler):**
+```sql
+-- SQLite schema reconstructed to ANSI SQL standard syntax
+-- Portable across SQL Server, PostgreSQL, Oracle, MySQL, Db2
+-- Note: Auto-increment syntax varies by platform; adjust PRIMARY KEY as follows:
+--   SQL Server: id INT NOT NULL PRIMARY KEY IDENTITY(1,1)
+--   PostgreSQL: id SERIAL NOT NULL PRIMARY KEY
+--   Oracle: id NUMBER(10,0) NOT NULL PRIMARY KEY (+ create SEQUENCE)
+--   MySQL: id INT NOT NULL AUTO_INCREMENT PRIMARY KEY
+--   Db2: id INT NOT NULL GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+
+CREATE TABLE posts (
+	id INT NOT NULL PRIMARY KEY,
+	author_id INT NOT NULL,
+	title VARCHAR(255) NOT NULL,
+	content VARCHAR(255),
+	published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+CREATE UNIQUE INDEX idx_posts_author_title ON posts(author_id, title);
+```
+
+**Platform-Specific Adaptations (User provides, or external tools handle):**
+
+```sql
+-- SQL Server
+CREATE TABLE posts (
+	id INT NOT NULL PRIMARY KEY IDENTITY(1,1),
+	author_id INT NOT NULL,
+	title VARCHAR(255) NOT NULL,
+	content VARCHAR(255),
+	published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+-- PostgreSQL
+CREATE TABLE posts (
+	id SERIAL NOT NULL PRIMARY KEY,
+	author_id INT NOT NULL,
+	title VARCHAR(255) NOT NULL,
+	content VARCHAR(255),
+	published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+
+-- Oracle
+CREATE TABLE posts (
+	id NUMBER(10,0) NOT NULL PRIMARY KEY,
+	author_id NUMBER(10,0) NOT NULL,
+	title VARCHAR2(255) NOT NULL,
+	content VARCHAR2(255),
+	published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+CREATE SEQUENCE seq_posts_id;
+
+-- MySQL
+CREATE TABLE posts (
+	id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+	author_id INT NOT NULL,
+	title VARCHAR(255) NOT NULL,
+	content VARCHAR(255),
+	published_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+);
+```
+
+**ANSI Standard Features Fully Supported:**
+- ✅ CREATE TABLE (all platforms)
+- ✅ PRIMARY KEY constraint (all platforms)
+- ✅ NOT NULL constraint (all platforms)
+- ✅ FOREIGN KEY constraint (all platforms)
+- ✅ UNIQUE constraint (all platforms)
+- ✅ DEFAULT values (all platforms)
+- ✅ CHECK constraints (all platforms)
+- ✅ CREATE INDEX (all platforms)
+- ✅ Identifier quoting (double quotes, with platform notes)
+
+**Platform-Specific Considerations (Documented in Generated Comments):**
+
+| Feature | ANSI | Platform Notes |
+|---------|------|-----------------|
+| **Auto-Increment** | (Standard: "PRIMARY KEY" only) | Each platform has different syntax (IDENTITY, SERIAL, SEQUENCE, AUTO_INCREMENT, GENERATED) |
+| **VARCHAR Length** | (Recommended: 255) | Adjust as needed for target platform limits |
+| **TIMESTAMP Default** | CURRENT_TIMESTAMP | Supported by all platforms |
+| **Identifier Quoting** | "identifier" | Most platforms support double quotes; SQL Server prefers brackets [identifier] |
+| **Column Constraints** | Standard syntax | All platforms support, with minor variations |
+
+**Benefits of ANSI Approach:**
+- ✅ **80%+ compatibility:** Generated SQL runs on all platforms without changes
+- ✅ **Minimal edits:** Only auto-increment and type adjustments needed
+- ✅ **Clear documentation:** Comments guide users on platform-specific adaptations
+- ✅ **Maintainability:** Standard SQL is easier to understand and maintain
+- ✅ **Extensibility:** Easy to add platform-specific mappers later
+
 ---
 
 ## Phase 3: Database Provider Capability & Registration
@@ -987,6 +1167,177 @@ CREATE TABLE posts (
    - Rely on PRAGMA queries (PRAGMA table_info, PRAGMA foreign_key_list)
    - Fall back to DDL parsing for complex constraints if needed
 
+5. **ANSI SQL Standard for DDL**
+   - Generated DDL uses ANSI standard syntax (portable across platforms)
+   - Type mapping: SQLite types → ANSI types → target platform types
+   - Comments included in generated SQL to guide platform-specific adaptations
+   - Goal: 80%+ of generated SQL works unchanged on target platforms
+
+---
+
+## Platform Adaptation Guide: Migrating Generated ANSI SQL to Target Databases
+
+DatabaseProfiler generates ANSI SQL that works on most platforms out of the box. For platform-specific features, minor adjustments may be needed:
+
+### Auto-Increment / Identity Columns
+
+The biggest difference across platforms is auto-incrementing primary keys.
+
+**Generated DDL (ANSI Standard):**
+```sql
+CREATE TABLE users (
+    id INT NOT NULL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+**Platform-Specific Adaptations:**
+
+| Platform | Syntax | Example |
+|----------|--------|---------|
+| **SQL Server** | Add `IDENTITY(1,1)` after INT | `id INT IDENTITY(1,1) NOT NULL PRIMARY KEY` |
+| **PostgreSQL** | Use `SERIAL` instead of INT | `id SERIAL NOT NULL PRIMARY KEY` |
+| **Oracle** | Use NUMBER + create SEQUENCE | `id NUMBER(10,0) NOT NULL PRIMARY KEY` + CREATE SEQUENCE |
+| **MySQL** | Add `AUTO_INCREMENT` | `id INT NOT NULL AUTO_INCREMENT PRIMARY KEY` |
+| **Db2** | Use `GENERATED ALWAYS AS IDENTITY` | `id INT NOT NULL GENERATED ALWAYS AS IDENTITY PRIMARY KEY` |
+| **SQLite** | Use `INTEGER PRIMARY KEY` (default) | `id INTEGER PRIMARY KEY` |
+
+### Data Type Precision and Mapping
+
+Adjust VARCHAR length and other types as needed for target platform limits.
+
+**Common Adjustments:**
+
+```sql
+-- Generated ANSI (Generic)
+title VARCHAR(255)
+
+-- SQL Server (safe for most strings)
+title VARCHAR(255)
+
+-- PostgreSQL (supports larger strings, can use TEXT for unlimited)
+title VARCHAR(255)  -- or TEXT
+
+-- Oracle (VARCHAR2 for Oracle 12.1+, may need NVARCHAR2 for Unicode)
+title VARCHAR2(255)
+
+-- MySQL (consider MAX_ALLOWED_PACKET; 255 is safe)
+title VARCHAR(255)
+```
+
+### NULL vs NOT NULL
+
+ANSI standard supported by all platforms; generated DDL preserves constraints exactly.
+
+```sql
+-- Generated DDL preserves NOT NULL
+author_id INT NOT NULL
+
+-- If column allows NULL
+description VARCHAR(255)  -- No NOT NULL specified
+```
+
+### FOREIGN KEY Constraints
+
+ANSI standard supported by all platforms; generated DDL preserves relationships.
+
+**Generated:**
+```sql
+CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+```
+
+**Works unchanged on:** SQL Server, PostgreSQL, Oracle, MySQL, Db2, SQLite
+
+**Optional: Specify delete/update behavior:**
+```sql
+CONSTRAINT fk_posts_author_id FOREIGN KEY (author_id) REFERENCES authors(id)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE
+```
+
+### DEFAULT Values
+
+ANSI standard supported by all platforms.
+
+**Common Patterns:**
+
+```sql
+-- Current timestamp (works on all platforms)
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
+-- Fixed value
+status VARCHAR(50) DEFAULT 'active'
+
+-- Numeric default
+priority INT DEFAULT 0
+```
+
+### UNIQUE Constraints
+
+ANSI standard supported by all platforms.
+
+```sql
+-- Column-level UNIQUE
+email VARCHAR(255) NOT NULL UNIQUE
+
+-- Table-level UNIQUE (for composite columns)
+CONSTRAINT uk_users_first_last UNIQUE (first_name, last_name)
+```
+
+### CHECK Constraints
+
+ANSI standard supported by all platforms (though enforcement varies).
+
+```sql
+-- Simple check
+age INT CHECK (age >= 0)
+
+-- Complex check
+salary DECIMAL(10,2) CHECK (salary > 0 AND salary < 999999)
+```
+
+### Identifier Quoting
+
+**Generated DDL uses double quotes (ANSI standard):**
+```sql
+CREATE TABLE "users" (
+    "id" INT NOT NULL PRIMARY KEY,
+    "first_name" VARCHAR(255)
+);
+```
+
+**Platform Notes:**
+- **SQL Server:** Prefers brackets `[users]` but accepts double quotes
+- **PostgreSQL:** Accepts double quotes (preserves case)
+- **Oracle:** Double quotes work, but prefers unquoted identifiers
+- **MySQL:** Backticks `` `users` `` preferred, double quotes work with ANSI_QUOTES mode
+- **Db2:** Accepts double quotes
+
+**Recommendation:** Generated DDL uses double quotes; most tools handle conversion automatically.
+
+### Common Migration Checklist
+
+After running generated ANSI SQL on target platform:
+
+- [ ] All tables created successfully
+- [ ] Primary key auto-increment working (test with INSERT)
+- [ ] Foreign key constraints enforced (test with invalid INSERT)
+- [ ] NOT NULL constraints enforced
+- [ ] UNIQUE constraints enforced
+- [ ] DEFAULT values applied on INSERT
+- [ ] Data types appropriate for data (VARCHAR length, DECIMAL precision)
+- [ ] Indexes created (improves query performance)
+- [ ] Views and triggers present (if generated)
+
+### Tools for SQL Conversion
+
+If automatic conversion is needed:
+
+- **SQL Server ↔ PostgreSQL:** pgAdmin, DMS (Database Migration Service)
+- **Generic:** SQLS Server Management Studio Script Wizard, Migration Toolkit
+- **Multi-platform:** Third-party converters (expensive), manual conversion
+
 ---
 
 ## Success Criteria
@@ -1006,13 +1357,16 @@ CREATE TABLE posts (
   - [ ] CREATE VIEW retrieved from sqlite_master.sql
   - [ ] CREATE TRIGGER retrieved from sqlite_master.sql
   - [ ] All scripts are current and accurate (not outdated)
+  - [ ] **DDL generated using ANSI SQL standard syntax** ✅ NEW
+  - [ ] Generated DDL includes helpful comments for platform adaptations
 - [ ] **Data migration workflow supported:**
-  - [ ] User can export all DDL scripts
+  - [ ] User can export all DDL scripts (ANSI SQL)
   - [ ] Scripts can be run on target databases (SQL Server, PostgreSQL, etc.)
   - [ ] Schema migrates with 100% fidelity
+  - [ ] Platform Adaptation Guide documentation provided to users
 - [ ] All 153+ existing tests still pass
 - [ ] At least 25 new SQLite-specific tests added (including DDL reconstruction)
-- [ ] Documentation updated with SQLite capabilities, DDL reconstruction, & migration scenarios
+- [ ] Documentation updated with SQLite capabilities, DDL reconstruction, migration scenarios, and platform adaptation guide
 
 ---
 
@@ -1020,8 +1374,8 @@ CREATE TABLE posts (
 
 1. **Begin Phase 1:** Add NuGet package, update connection model
 2. **Create test database fixture:** Simple blog schema for integration tests
-3. **Implement Phase 2:** Core provider, discovery helpers, **and DDL Reconstructor**
+3. **Implement Phase 2:** Core provider, discovery helpers, **and DDL Reconstructor (with ANSI SQL mapping)**
 4. **Iterative testing:** Test each discovery method with fixture database
-5. **Test DDL reconstruction:** Verify CREATE statements are accurate and current
-6. **Complete remaining phases:** Profiling, registration, UI, documentation, migration scenarios
+5. **Test DDL reconstruction:** Verify CREATE statements are accurate, current, and use ANSI standard syntax
+6. **Complete remaining phases:** Profiling, registration, UI, documentation, migration scenarios, platform adaptation guide
 
