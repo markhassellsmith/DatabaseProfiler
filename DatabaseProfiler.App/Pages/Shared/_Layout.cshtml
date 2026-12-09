@@ -181,15 +181,15 @@
                             <li class="nav-item">
                                 @if (!supportsProfiling)
                                 {
-                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} profiling is not available in this release yet.")">Data Profiling</span>
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="@($"{providerName} profiling is not available in this release yet.")">Data Profile</span>
                                 }
                                 else if (hasDatabase)
                                 {
-                                    <a class="nav-link text-dark" asp-area="" asp-page="/Profiling/Index">Data Profiling</a>
+                                    <a class="nav-link text-dark" asp-area="" asp-page="/Profiling/Index">Data Profile</a>
                                 }
                                 else
                                 {
-                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Select a database to enable profiling.">Data Profiling</span>
+                                    <span class="nav-link text-muted disabled" role="note" aria-disabled="true" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Select a database to enable profiling.">Data Profile</span>
                                 }
                             </li>
                         }

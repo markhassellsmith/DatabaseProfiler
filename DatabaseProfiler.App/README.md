@@ -14,19 +14,24 @@ A web app for exploring database schemas, profiling table data, and generating d
 
 ## Database connections
 
-Connect to SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, or Microsoft Access. Save connection profiles for reuse. Feature availability varies by database engine.
+Connect to SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, or Microsoft Access. Save connection profiles for reuse. Feature availability varies by database provider.
 
-![Connection screen showing database providers and saved profiles](Docs/screenshots/feature-connections.png)
+![Connection screen showing database providers](Docs/screenshots/feature-providerconnections.png)
+![Connection screen showing saved connection profiles](Docs/screenshots/feature-savedconnections.png)
+
 
 ## Schema and object exploration
 
-Browse databases and schemas, inspect tables and columns, and view available views, routines, and object definitions. Schema filters help focus on selected areas of a database.
+Browse databases and schemas, inspect tables and columns, and see available views, functions, and stored procedure definitions. Schema filters help focus on selected areas of a database.
+![Object browser for selecting tables, views, functions, stored procs, etc.](Docs/screenshots/feature-object-browser.png)
 
-![Object browser and column details](Docs/screenshots/feature-schema-browser.png)
+After clicking on the Production.Product table in the Object Browser's list of tables, we navigate to the Column browser to see the definitions, as shown below.
+![Column browser for viewing columns, data types, keys.](Docs/screenshots/feature-column-browser.png)
+
 
 ## Data profiling
 
-Analyze row counts, null and distinct values, numeric and date ranges, text lengths, and common-value frequencies. Profiling settings let you control sampling and execution limits.
+By clicking on Data Profile on the top menu, you can analyze row counts, null and distinct values, numeric and date ranges, text lengths, and common-value frequencies. Profiling settings let you control sampling and execution limits.
 
 ![Table profiling results](Docs/screenshots/feature-data-profiling.png)
 

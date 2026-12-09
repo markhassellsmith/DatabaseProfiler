@@ -14,7 +14,7 @@
                 <label asp-for="SelectedSavedConnectionId" class="form-label">Choose either manual entry or a saved connection</label>
                 <select asp-for="SelectedSavedConnectionId" class="form-select" asp-items="Model.SavedConnections" id="savedConnectionId"></select>
                 <small id="savedModeHint" class="form-text text-muted d-block d-none" style="font-size: 0.65rem;">Choose a saved connection to connect without retyping credentials.</small>
-                <small id="manualModeHint" class="form-text text-muted d-block" style="font-size: 0.65rem;">Manual mode: enter connection details below, then connect (and optionally save as new).</small>
+                <small id="manualModeHint" class="form-text text-muted d-block" style="font-size: 0.65rem;">Manual mode: enter connection details below, then connect (and optionally save as new, using the check box at bottom left).</small>
             </div>
             <div id="manualConnectionSection">
                 <div class="mb-3">
