@@ -128,6 +128,30 @@ public sealed class ConstraintModel
     /// <summary>
     /// Complete constraint description for display.
     /// </summary>
+    public int KeyColumnCount
+    {
+        get
+        {
+            if (Type is not (ConstraintType.PrimaryKey or ConstraintType.ForeignKey or ConstraintType.Unique)
+                || string.IsNullOrWhiteSpace(Columns)
+                || Columns.Equals("N/A", StringComparison.OrdinalIgnoreCase))
+            {
+                return 0;
+            }
+
+            return Columns.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+        }
+    }
+
+    public bool IsCompositeKey => KeyColumnCount > 1;
+
+    public string KeyShapeDisplay => KeyColumnCount switch
+    {
+        0 => "Unknown",
+        1 => "Single column",
+        _ => $"Composite ({KeyColumnCount} columns)"
+    };
+
     public string ConstraintDisplay => Type switch
     {
         ConstraintType.PrimaryKey => $"PK: {Columns}",

@@ -69,6 +69,40 @@ public sealed class OracleConstraintDiscoveryTests
     }
 
     [TestMethod]
+    public void ConstraintModel_ReportsSingleAndCompositeKeyShape()
+    {
+        var single = new ConstraintModel
+        {
+            Type = ConstraintType.PrimaryKey,
+            Name = "PK_CUSTOMER",
+            SchemaName = "SALES",
+            TableName = "CUSTOMER",
+            Columns = "CustomerId",
+            IsEnabled = true,
+            IsValidated = true
+        };
+
+        var composite = new ConstraintModel
+        {
+            Type = ConstraintType.ForeignKey,
+            Name = "FK_ORDER_DETAIL",
+            SchemaName = "SALES",
+            TableName = "ORDER_DETAIL",
+            Columns = "OrderId, LineNumber",
+            ReferencedTable = "ORDERS",
+            ReferencedColumns = "OrderId, LineNumber",
+            IsEnabled = true,
+            IsValidated = true
+        };
+
+        Assert.IsFalse(single.IsCompositeKey);
+        Assert.AreEqual("Single column", single.KeyShapeDisplay);
+        Assert.IsTrue(composite.IsCompositeKey);
+        Assert.AreEqual(2, composite.KeyColumnCount);
+        Assert.AreEqual("Composite (2 columns)", composite.KeyShapeDisplay);
+    }
+
+    [TestMethod]
     public void ConstraintModel_Check_DisplaysCorrectly()
     {
         var constraint = new ConstraintModel

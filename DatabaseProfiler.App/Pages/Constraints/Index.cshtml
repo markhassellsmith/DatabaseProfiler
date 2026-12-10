@@ -112,7 +112,8 @@
                         <th>Schema</th>
                         <th>Table Name</th>
                         <th>Constraint Name</th>
-                        <th>Columns</th>
+                        <th>Ordered Key Columns</th>
+                        <th>Key Shape</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -122,8 +123,9 @@
                         <tr>
                             <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
                             <td><code>@constraint.TableName</code></td>
-                            <td><small>@constraint.Name</small></td>
+                            <td><small><strong>@constraint.Name</strong></small></td>
                             <td><code>@constraint.Columns</code></td>
+                            <td><span class="badge @(constraint.IsCompositeKey ? "bg-primary" : "bg-secondary")">@constraint.KeyShapeDisplay</span></td>
                             <td>
                                 @if (constraint.IsEnabled && constraint.IsValidated)
                                 {
@@ -168,7 +170,8 @@
                     <tr>
                         <th>Schema</th>
                         <th>Table Name</th>
-                        <th>Column(s)</th>
+                        <th>Ordered Key Columns</th>
+                        <th>Key Shape</th>
                         <th></th>
                         <th>Referenced Table</th>
                         <th>Referenced Column(s)</th>
@@ -184,6 +187,7 @@
                             <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
                             <td><code>@constraint.TableName</code></td>
                             <td><code>@constraint.Columns</code></td>
+                            <td><span class="badge @(constraint.IsCompositeKey ? "bg-primary" : "bg-secondary")">@constraint.KeyShapeDisplay</span></td>
                             <td class="text-center">→</td>
                             <td>
                                 @if (string.IsNullOrEmpty(constraint.ReferencedTable))
@@ -196,7 +200,7 @@
                                 }
                             </td>
                             <td><code>@(constraint.ReferencedColumns ?? "-")</code></td>
-                            <td><small>@constraint.Name</small></td>
+                            <td><small><strong>@constraint.Name</strong></small></td>
                             <td>
                                 @if (!string.IsNullOrEmpty(constraint.DeleteAction))
                                 {
@@ -259,7 +263,8 @@
                         <th>Schema</th>
                         <th>Table Name</th>
                         <th>Constraint Name</th>
-                        <th>Columns</th>
+                        <th>Ordered Key Columns</th>
+                        <th>Key Shape</th>
                         <th>Status</th>
                     </tr>
                 </thead>
@@ -269,8 +274,9 @@
                         <tr>
                             <td>@(string.IsNullOrEmpty(constraint.SchemaName) ? "-" : constraint.SchemaName)</td>
                             <td><code>@constraint.TableName</code></td>
-                            <td><small>@constraint.Name</small></td>
+                            <td><small><strong>@constraint.Name</strong></small></td>
                             <td><code>@constraint.Columns</code></td>
+                            <td><span class="badge @(constraint.IsCompositeKey ? "bg-primary" : "bg-secondary")">@constraint.KeyShapeDisplay</span></td>
                             <td>
                                 @if (constraint.IsEnabled && constraint.IsValidated)
                                 {

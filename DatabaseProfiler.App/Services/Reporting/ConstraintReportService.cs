@@ -177,9 +177,10 @@ public sealed class ConstraintReportService
     {
         string[] headers = constraintType switch
         {
-            ConstraintType.ForeignKey => new[] { "Schema", "Table", "Constraint", "Columns", "Ref Schema", "Ref Table", "Ref Columns", "Delete Action", "Enabled", "Validated" },
+            ConstraintType.ForeignKey => new[] { "Schema", "Table", "Constraint", "Ordered Key Columns", "Key Shape", "Ref Schema", "Ref Table", "Ref Columns", "Delete Action", "Enabled", "Validated" },
             ConstraintType.Check => new[] { "Schema", "Table", "Constraint", "Columns", "Check Expression", "Enabled", "Validated" },
-            _ => new[] { "Schema", "Table", "Constraint", "Columns", "Enabled", "Validated" }
+            ConstraintType.NotNull => new[] { "Schema", "Table", "Constraint", "Columns", "Enabled", "Validated" },
+            _ => new[] { "Schema", "Table", "Constraint", "Ordered Key Columns", "Key Shape", "Enabled", "Validated" }
         };
 
         AppendHeaderRow(sheetData, headers);
@@ -196,6 +197,7 @@ public sealed class ConstraintReportService
                 row.Append(CreateTextCell(constraint.TableName, styleIndex));
                 row.Append(CreateTextCell(constraint.Name, styleIndex));
                 row.Append(CreateTextCell(constraint.Columns, styleIndex));
+                row.Append(CreateTextCell(constraint.KeyShapeDisplay, styleIndex));
                 row.Append(CreateTextCell(constraint.ReferencedSchema ?? "-", styleIndex));
                 row.Append(CreateTextCell(constraint.ReferencedTable ?? "-", styleIndex));
                 row.Append(CreateTextCell(constraint.ReferencedColumns ?? "-", styleIndex));
@@ -214,11 +216,21 @@ public sealed class ConstraintReportService
                 row.Append(CreateTextCell(constraint.IsValidated ? "Yes" : "No", styleIndex));
                 break;
 
+            case ConstraintType.NotNull:
+                row.Append(CreateTextCell(constraint.SchemaName ?? "-", styleIndex));
+                row.Append(CreateTextCell(constraint.TableName, styleIndex));
+                row.Append(CreateTextCell(constraint.Name, styleIndex));
+                row.Append(CreateTextCell(constraint.Columns, styleIndex));
+                row.Append(CreateTextCell(constraint.IsEnabled ? "Yes" : "No", styleIndex));
+                row.Append(CreateTextCell(constraint.IsValidated ? "Yes" : "No", styleIndex));
+                break;
+
             default:
                 row.Append(CreateTextCell(constraint.SchemaName ?? "-", styleIndex));
                 row.Append(CreateTextCell(constraint.TableName, styleIndex));
                 row.Append(CreateTextCell(constraint.Name, styleIndex));
                 row.Append(CreateTextCell(constraint.Columns, styleIndex));
+                row.Append(CreateTextCell(constraint.KeyShapeDisplay, styleIndex));
                 row.Append(CreateTextCell(constraint.IsEnabled ? "Yes" : "No", styleIndex));
                 row.Append(CreateTextCell(constraint.IsValidated ? "Yes" : "No", styleIndex));
                 break;
@@ -231,9 +243,10 @@ public sealed class ConstraintReportService
     {
         return constraintType switch
         {
-            ConstraintType.ForeignKey => new[] { 15.0, 20.0, 20.0, 25.0, 15.0, 20.0, 25.0, 15.0, 10.0, 12.0 },
+            ConstraintType.ForeignKey => new[] { 15.0, 20.0, 20.0, 25.0, 18.0, 15.0, 20.0, 25.0, 15.0, 10.0, 12.0 },
             ConstraintType.Check => new[] { 15.0, 20.0, 20.0, 25.0, 30.0, 10.0, 12.0 },
-            _ => new[] { 15.0, 20.0, 20.0, 25.0, 10.0, 12.0 }
+            ConstraintType.NotNull => new[] { 15.0, 20.0, 20.0, 25.0, 10.0, 12.0 },
+            _ => new[] { 15.0, 20.0, 20.0, 25.0, 18.0, 10.0, 12.0 }
         };
     }
 
