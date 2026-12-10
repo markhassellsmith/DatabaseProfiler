@@ -10,19 +10,31 @@ public sealed class SqliteConnectionBuilderTests
     [TestMethod]
     public void BuildConnectionString_UsesSqliteFilePath()
     {
-        var sqliteFilePath = Path.Combine(Path.GetTempPath(), "profiles.sqlite");
-        var model = new ConnectionSessionModel
+        var sqliteFilePath = Path.Combine(Path.GetTempPath(), $"profiles-{Guid.NewGuid():N}.sqlite");
+        try
         {
-            ProviderType = DatabaseProviderType.Sqlite,
-            ServerName = sqliteFilePath,
-            AuthenticationMethod = AuthenticationMethod.WindowsTrustedPassThrough
-        };
+            File.WriteAllText(sqliteFilePath, string.Empty);
 
-        var connectionString = model.BuildConnectionString();
+            var model = new ConnectionSessionModel
+            {
+                ProviderType = DatabaseProviderType.Sqlite,
+                ServerName = sqliteFilePath,
+                AuthenticationMethod = AuthenticationMethod.WindowsTrustedPassThrough
+            };
 
-        StringAssert.Contains(connectionString, $"Data Source={sqliteFilePath}");
-        StringAssert.Contains(connectionString, "Mode=ReadWriteCreate");
-        StringAssert.Contains(connectionString, "Cache=Shared");
+            var connectionString = model.BuildConnectionString();
+
+            StringAssert.Contains(connectionString, $"Data Source={sqliteFilePath}");
+            StringAssert.Contains(connectionString, "Mode=ReadWrite");
+            StringAssert.Contains(connectionString, "Cache=Shared");
+        }
+        finally
+        {
+            if (File.Exists(sqliteFilePath))
+            {
+                File.Delete(sqliteFilePath);
+            }
+        }
     }
 
     [TestMethod]
@@ -46,5 +58,20 @@ public sealed class SqliteConnectionBuilderTests
         };
 
         Assert.ThrowsExactly<InvalidOperationException>(() => model.BuildConnectionString());
+    }
+
+    [TestMethod]
+    public void BuildConnectionString_RejectsNonExistingSqliteFile()
+    {
+        var sqliteFilePath = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}.sqlite");
+        var model = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.Sqlite,
+            ServerName = sqliteFilePath,
+            AuthenticationMethod = AuthenticationMethod.WindowsTrustedPassThrough
+        };
+
+        var exception = Assert.ThrowsExactly<InvalidOperationException>(() => model.BuildConnectionString());
+        StringAssert.Contains(exception.Message, "SQLite database file was not found");
     }
 }

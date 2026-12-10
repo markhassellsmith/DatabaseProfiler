@@ -78,6 +78,19 @@ public sealed class SqliteMetadataProviderTests
             Assert.IsTrue(columns.Any(column => column.Name == "id" && column.IsPrimaryKey));
             Assert.IsTrue(columns.Any(column => column.Name == "author_id" && column.IsForeignKey));
 
+            var authorColumns = await provider.DiscoverColumnsAsync(connection, databases[0], string.Empty, "authors", CancellationToken.None);
+            var displayName = authorColumns.Single(column => column.Name == "display_name");
+            Assert.AreEqual("NVARCHAR", displayName.DataType);
+            Assert.AreEqual("70", displayName.LengthDisplay);
+
+            var balance = authorColumns.Single(column => column.Name == "balance");
+            Assert.AreEqual("DECIMAL", balance.DataType);
+            Assert.AreEqual("10,2", balance.LengthDisplay);
+
+            var legacyCount = authorColumns.Single(column => column.Name == "legacy_count");
+            Assert.AreEqual("INTEGER(11)", legacyCount.DataType);
+            Assert.AreEqual(string.Empty, legacyCount.LengthDisplay);
+
             var browser = await provider.DiscoverObjectBrowserAsync(connection, databases[0], CancellationToken.None);
             Assert.AreEqual(2, browser.TableCount);
             Assert.AreEqual(1, browser.ViewCount);
@@ -118,9 +131,36 @@ public sealed class SqliteMetadataProviderTests
         }
     }
 
+    [TestMethod]
+    public async Task CanConnectAsync_ReturnsHelpfulErrorForMissingFile()
+    {
+        var provider = new SqliteMetadataProvider();
+        var missingPath = Path.Combine(Path.GetTempPath(), $"missing-provider-{Guid.NewGuid():N}.sqlite");
+        var connection = new ConnectionSessionModel
+        {
+            ProviderType = DatabaseProviderType.Sqlite,
+            ServerName = missingPath,
+            AuthenticationMethod = AuthenticationMethod.WindowsTrustedPassThrough
+        };
+
+        var ex = await Assert.ThrowsExactlyAsync<DatabaseMetadataProviderException>(
+            () => provider.CanConnectAsync(connection, CancellationToken.None));
+
+        StringAssert.Contains(ex.Message, "SQLite database file was not found");
+    }
+
     private static async Task CreateFixtureDatabaseAsync(string filePath)
     {
-        await using var connection = new SqliteConnection(SqliteConnectionBuilder.BuildConnectionString(filePath));
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = filePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false,
+            DefaultTimeout = 5
+        };
+
+        await using var connection = new SqliteConnection(builder.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();
@@ -128,7 +168,10 @@ public sealed class SqliteMetadataProviderTests
             CREATE TABLE authors (
                 id INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
-                email TEXT UNIQUE
+                email TEXT UNIQUE,
+                display_name NVARCHAR(70),
+                balance DECIMAL(10,2),
+                legacy_count INTEGER(11)
             );
 
             CREATE TABLE posts (
