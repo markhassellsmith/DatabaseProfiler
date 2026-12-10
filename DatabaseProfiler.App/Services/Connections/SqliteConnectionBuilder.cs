@@ -14,8 +14,7 @@ public static class SqliteConnectionBuilder
     /// Builds a SQLite connection string from a file path.
     /// </summary>
     /// <param name="databaseFilePath">
-    /// Full local path to the SQLite database file (e.g., C:\MyDatabases\blog.db)
-    /// Can be a file path that doesn't exist (will be created on first connection).
+    /// Full local path to an existing SQLite database file (e.g., C:\MyDatabases\blog.db).
     /// </param>
     /// <returns>SQLite connection string with file mode and cache settings</returns>
     /// <remarks>
@@ -23,7 +22,6 @@ public static class SqliteConnectionBuilder
     /// - Mode=ReadWrite: Allows schema modifications (required for full features)
     /// - Cache=Shared: Allows multiple connections from same process
     /// - Timeout: Prevents hanging on locked databases (5 second default)
-    /// - New files are auto-created on first connection with Mode=ReadWriteCreate
     /// 
     /// Example file path: C:\Users\Mark\Documents\blog.sqlite
     /// </remarks>
@@ -34,10 +32,15 @@ public static class SqliteConnectionBuilder
             throw new ArgumentException("Database file path cannot be empty.", nameof(databaseFilePath));
         }
 
+        if (!File.Exists(databaseFilePath))
+        {
+            throw new InvalidOperationException($"SQLite database file was not found. Please re-upload/select the file: {databaseFilePath}");
+        }
+
         var builder = new SqliteConnectionStringBuilder
         {
             DataSource = databaseFilePath,
-            Mode = SqliteOpenMode.ReadWriteCreate,  // Create file if doesn't exist
+            Mode = SqliteOpenMode.ReadWrite,        // Use existing file; do not silently create empty DBs
             Cache = SqliteCacheMode.Shared,         // Allow concurrent connections
             Pooling = false,                         // Avoid retaining file handles after profiling
             DefaultTimeout = 5                       // 5 second timeout

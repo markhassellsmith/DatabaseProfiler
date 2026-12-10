@@ -28,11 +28,11 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
         catch (SqliteException ex)
         {
-            throw new DatabaseMetadataProviderException("Could not connect to the SQLite database.", ex);
+            throw new DatabaseMetadataProviderException(FormatSqliteConnectError(ex), ex);
         }
         catch (InvalidOperationException ex)
         {
-            throw new DatabaseMetadataProviderException("Could not connect to the SQLite database.", ex);
+            throw new DatabaseMetadataProviderException(FormatSqliteConnectError(ex), ex);
         }
     }
 
@@ -109,13 +109,20 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
                 var primaryKeyOrdinal = reader.GetInt32(5);
                 var isPrimaryKey = primaryKeyOrdinal > 0;
 
+                var parsedType = ParseDeclaredType(dataType);
+
                 columns.Add(new SchemaColumnModel
                 {
                     Ordinal = ordinal,
                     Name = name,
                     TableName = tableName,
                     SchemaName = null,
-                    DataType = string.IsNullOrWhiteSpace(dataType) ? "ANY" : dataType,
+                    DataType = parsedType.DataType,
+                    MaxLength = parsedType.MaxLength,
+                    PrecisionValue = parsedType.Precision,
+                    ScaleValue = parsedType.Scale,
+                    LengthDisplay = parsedType.LengthDisplay,
+                    LengthSortValue = parsedType.LengthSortValue,
                     IsNullable = !notNull && !isPrimaryKey,
                     DefaultValue = defaultValue,
                     IsPrimaryKey = isPrimaryKey,
@@ -357,6 +364,16 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
 
         return connection.ServerName;
+    }
+
+    private static string FormatSqliteConnectError(Exception ex)
+    {
+        if (ex is InvalidOperationException)
+        {
+            return ex.Message;
+        }
+
+        return $"Could not connect to the SQLite database: {ex.Message}";
     }
 
     private static async Task<int> CountColumnsAsync(SqliteConnection sqliteConnection, string tableName, CancellationToken cancellationToken)
@@ -687,6 +704,47 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
     {
         return defaultValue.Trim();
     }
+
+    private static ParsedSqliteType ParseDeclaredType(string? declaredType)
+    {
+        if (string.IsNullOrWhiteSpace(declaredType))
+        {
+            return new ParsedSqliteType("ANY", null, null, null, string.Empty, null);
+        }
+
+        var trimmedType = declaredType.Trim();
+        var match = Regex.Match(trimmedType, @"^(?<name>[A-Za-z][A-Za-z0-9 ]*?)\s*\(\s*(?<first>\d+)\s*(?:,\s*(?<second>\d+)\s*)?\)$", RegexOptions.CultureInvariant);
+        if (!match.Success)
+        {
+            return new ParsedSqliteType(trimmedType.ToUpperInvariant(), null, null, null, string.Empty, null);
+        }
+
+        var baseType = match.Groups["name"].Value.Trim().ToUpperInvariant();
+        if (baseType.Contains("INT", StringComparison.Ordinal))
+        {
+            return new ParsedSqliteType(trimmedType.ToUpperInvariant(), null, null, null, string.Empty, null);
+        }
+
+        if (int.TryParse(match.Groups["first"].Value, out var first))
+        {
+            if (match.Groups["second"].Success && int.TryParse(match.Groups["second"].Value, out var second))
+            {
+                return new ParsedSqliteType(baseType, first, first, second, $"{first},{second}", first);
+            }
+
+            return new ParsedSqliteType(baseType, first, null, null, first.ToString(System.Globalization.CultureInfo.InvariantCulture), first);
+        }
+
+        return new ParsedSqliteType(trimmedType.ToUpperInvariant(), null, null, null, string.Empty, null);
+    }
+
+    private sealed record ParsedSqliteType(
+        string DataType,
+        int? MaxLength,
+        int? Precision,
+        int? Scale,
+        string LengthDisplay,
+        int? LengthSortValue);
 
     private static string NormalizeAction(string? action)
     {
