@@ -13,13 +13,16 @@ public class IndexModel : PageModel
 
     private readonly IDatabaseMetadataProviderResolver _providerResolver;
     private readonly ISavedConnectionStore _savedConnectionStore;
-    private readonly IWebHostEnvironment _environment;
+    private readonly SessionUploadStore _sessionUploadStore;
 
-    public IndexModel(IDatabaseMetadataProviderResolver providerResolver, ISavedConnectionStore savedConnectionStore, IWebHostEnvironment environment)
+    public IndexModel(
+        IDatabaseMetadataProviderResolver providerResolver,
+        ISavedConnectionStore savedConnectionStore,
+        SessionUploadStore sessionUploadStore)
     {
         _providerResolver = providerResolver;
         _savedConnectionStore = savedConnectionStore;
-        _environment = environment;
+        _sessionUploadStore = sessionUploadStore;
     }
 
     [BindProperty]
@@ -31,7 +34,7 @@ public class IndexModel : PageModel
     [BindProperty]
     public IFormFile? SqliteDatabaseFile { get; set; }
 
-    [BindProperty]
+    [BindProperty(SupportsGet = true)]
     public string? SelectedSavedConnectionId { get; set; }
 
     [BindProperty]
@@ -66,25 +69,41 @@ public class IndexModel : PageModel
         SavedConnections = CreateSavedConnectionsSelectList(userScopeId, SelectedSavedConnectionId);
         AuthenticationMethods = CreateAuthenticationMethods();
 
+        if (!string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
+        {
+            try
+            {
+                ApplySavedConnectionPayload(_savedConnectionStore.LoadPayload(userScopeId, SelectedSavedConnectionId));
+            }
+            catch (InvalidOperationException ex)
+            {
+                SavedConnectionStatusMessage = ex.Message;
+                return;
+            }
+        }
+
         var existingConnection = HttpContext.Session.GetConnection();
         if (existingConnection is null)
         {
             return;
         }
 
-        Input.ProviderType = existingConnection.ProviderType;
-        Input.AuthenticationMethod = existingConnection.AuthenticationMethod;
-        Input.ServerName = existingConnection.ServerName;
-        Input.UserName = existingConnection.UserName;
-
-        if (existingConnection.ProviderType == DatabaseProviderType.MicrosoftAccess)
+        if (string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
         {
-            AccessSelectedFileName = GetFriendlyAccessFileName(existingConnection.ServerName);
-        }
+            Input.ProviderType = existingConnection.ProviderType;
+            Input.AuthenticationMethod = existingConnection.AuthenticationMethod;
+            Input.ServerName = existingConnection.ServerName;
+            Input.UserName = existingConnection.UserName;
 
-        if (existingConnection.ProviderType == DatabaseProviderType.Sqlite)
-        {
-            SqliteSelectedFileName = GetFriendlySqliteFileName(existingConnection.ServerName);
+            if (existingConnection.ProviderType == DatabaseProviderType.MicrosoftAccess)
+            {
+                AccessSelectedFileName = GetFriendlyAccessFileName(existingConnection.ServerName);
+            }
+
+            if (existingConnection.ProviderType == DatabaseProviderType.Sqlite)
+            {
+                SqliteSelectedFileName = GetFriendlySqliteFileName(existingConnection.ServerName);
+            }
         }
     }
 
@@ -131,6 +150,11 @@ public class IndexModel : PageModel
                     return Page();
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
+            {
+                ModelState.AddModelError(nameof(Input.ServerName), "Saved Access profiles require selecting the database file with Browse for each new session.");
+                return Page();
+            }
             else if (string.IsNullOrWhiteSpace(Input.ServerName))
             {
                 ModelState.AddModelError(nameof(Input.ServerName), "Select a Microsoft Access .mdb or .accdb file using Browse.");
@@ -159,9 +183,14 @@ public class IndexModel : PageModel
                     return Page();
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(SelectedSavedConnectionId))
+            {
+                ModelState.AddModelError(nameof(Input.ServerName), "Saved SQLite profiles require selecting the database file with Browse for each new session.");
+                return Page();
+            }
             else if (string.IsNullOrWhiteSpace(Input.ServerName))
             {
-                ModelState.AddModelError(nameof(Input.ServerName), "Select or create a SQLite database file (.db, .sqlite, or .sqlite3) using Browse.");
+                ModelState.AddModelError(nameof(Input.ServerName), "Select a SQLite database file (.db, .sqlite, or .sqlite3) using Browse.");
                 return Page();
             }
             else
@@ -229,8 +258,8 @@ public class IndexModel : PageModel
         }
         catch (DatabaseMetadataProviderException ex)
         {
-            TryDeleteUploadedFile(uploadedAccessFilePath);
-            TryDeleteUploadedFile(uploadedSqliteFilePath);
+            _sessionUploadStore.Delete(uploadedAccessFilePath);
+            _sessionUploadStore.Delete(uploadedSqliteFilePath);
 
             var providerMessage = ex.Message;
             if (Input.ProviderType == DatabaseProviderType.Oracle
@@ -245,20 +274,23 @@ public class IndexModel : PageModel
         }
         catch (InvalidOperationException ex)
         {
-            TryDeleteUploadedFile(uploadedAccessFilePath);
-            TryDeleteUploadedFile(uploadedSqliteFilePath);
+            _sessionUploadStore.Delete(uploadedAccessFilePath);
+            _sessionUploadStore.Delete(uploadedSqliteFilePath);
             ModelState.AddModelError(string.Empty, ex.Message);
             return Page();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            TryDeleteUploadedFile(uploadedAccessFilePath);
-            TryDeleteUploadedFile(uploadedSqliteFilePath);
+            _sessionUploadStore.Delete(uploadedAccessFilePath);
+            _sessionUploadStore.Delete(uploadedSqliteFilePath);
             ModelState.AddModelError(string.Empty, "Connection attempt was canceled.");
             return Page();
         }
 
         HttpContext.Session.SetConnection(connection);
+        _sessionUploadStore.KeepOnlyForSession(
+            HttpContext.Session.Id,
+            uploadedAccessFilePath ?? uploadedSqliteFilePath ?? connection.ServerName);
 
         var statusMessage = Input.AuthenticationMethod == AuthenticationMethod.WindowsTrustedPassThrough
             ? "Using Windows trusted pass-through. No separate database credentials are required if your Windows account already has access."
@@ -367,18 +399,40 @@ public class IndexModel : PageModel
     {
         Input.ProviderType = payload.ProviderType;
         Input.AuthenticationMethod = payload.AuthenticationMethod;
-        Input.ServerName = payload.ServerName;
+
+        if (IsFileBasedProvider(payload.ProviderType))
+        {
+            Input.ServerName = string.Empty;
+            if (payload.ProviderType == DatabaseProviderType.MicrosoftAccess)
+            {
+                AccessSelectedFileName = GetFriendlyAccessFileName(payload.ServerName);
+            }
+            else if (payload.ProviderType == DatabaseProviderType.Sqlite)
+            {
+                SqliteSelectedFileName = GetFriendlySqliteFileName(payload.ServerName);
+            }
+        }
+        else
+        {
+            Input.ServerName = payload.ServerName;
+        }
+
         Input.UserName = payload.UserName;
         Input.Password = payload.Password;
     }
 
     private static SavedConnectionPayload BuildSavedConnectionPayload(ConnectionSessionModel connection)
     {
+        var providerType = connection.ProviderType;
+        var serverName = IsFileBasedProvider(providerType)
+            ? GetFriendlyFileName(connection.ServerName) ?? string.Empty
+            : connection.ServerName ?? string.Empty;
+
         return new SavedConnectionPayload
         {
-            ProviderType = connection.ProviderType,
+            ProviderType = providerType,
             AuthenticationMethod = connection.AuthenticationMethod,
-            ServerName = connection.ServerName ?? string.Empty,
+            ServerName = serverName,
             UserName = connection.UserName,
             Password = connection.Password
         };
@@ -454,14 +508,11 @@ public class IndexModel : PageModel
             throw new InvalidOperationException("Microsoft Access file uploads must end in .mdb or .accdb.");
         }
 
-        var uploadDirectory = Path.Combine(_environment.ContentRootPath, "App_Data", "AccessUploads");
-        Directory.CreateDirectory(uploadDirectory);
-
-        var savedPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}_{fileName}");
-        await using var targetStream = new FileStream(savedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        await accessFile.CopyToAsync(targetStream, cancellationToken);
-
-        return savedPath;
+        return await _sessionUploadStore.SaveAsync(
+            HttpContext.Session.Id,
+            accessFile,
+            "AccessUploads",
+            cancellationToken);
     }
 
     private async Task<string> SaveUploadedSqliteFileAsync(IFormFile sqliteFile, CancellationToken cancellationToken)
@@ -480,36 +531,11 @@ public class IndexModel : PageModel
             throw new InvalidOperationException("SQLite file uploads must end in .db, .sqlite, or .sqlite3.");
         }
 
-        var uploadDirectory = Path.Combine(_environment.ContentRootPath, "App_Data", "SqliteUploads");
-        Directory.CreateDirectory(uploadDirectory);
-
-        var savedPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}_{fileName}");
-        await using var targetStream = new FileStream(savedPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        await sqliteFile.CopyToAsync(targetStream, cancellationToken);
-
-        return savedPath;
-    }
-
-    private static void TryDeleteUploadedFile(string? uploadedFilePath)
-    {
-        if (string.IsNullOrWhiteSpace(uploadedFilePath))
-        {
-            return;
-        }
-
-        try
-        {
-            if (System.IO.File.Exists(uploadedFilePath))
-            {
-                System.IO.File.Delete(uploadedFilePath);
-            }
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
-        }
+        return await _sessionUploadStore.SaveAsync(
+            HttpContext.Session.Id,
+            sqliteFile,
+            "SqliteUploads",
+            cancellationToken);
     }
 
     private static string? GetFriendlyAccessFileName(string? sourcePath)
@@ -547,6 +573,11 @@ public class IndexModel : PageModel
         }
 
         return fileName;
+    }
+
+    private static bool IsFileBasedProvider(DatabaseProviderType providerType)
+    {
+        return providerType is DatabaseProviderType.MicrosoftAccess or DatabaseProviderType.Sqlite;
     }
 
     private static SelectList CreateAuthenticationMethods()

@@ -32,6 +32,7 @@ builder.Services.AddSession(options =>
 {
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.IdleTimeout = TimeSpan.FromMinutes(20);
 });
 builder.Services.Configure<SavedConnectionsOptions>(options =>
 {
@@ -59,6 +60,8 @@ builder.Services.AddSingleton<DatabaseProfiler.App.Services.Scripting.ScriptExpo
 builder.Services.AddSingleton<DatabaseProfiler.App.Services.Reporting.TableReportJobStore>();
 builder.Services.AddSingleton<ITableReportJobQueue, TableReportJobQueue>();
 builder.Services.AddHostedService<TableReportBackgroundService>();
+builder.Services.AddSingleton<SessionUploadStore>();
+builder.Services.AddHostedService(provider => provider.GetRequiredService<SessionUploadStore>());
 builder.Services.Configure<TableReportJobStoreOptions>(builder.Configuration.GetSection("TableReports:Retention"));
 builder.Services.Configure<ExportRobustnessOptions>(builder.Configuration.GetSection("TableReports:Exports"));
 builder.Services.AddSingleton<IUserSettingsStore, UserSettingsStore>();
@@ -82,6 +85,12 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseSession();
+
+app.Use(async (context, next) =>
+{
+    context.RequestServices.GetRequiredService<SessionUploadStore>().TouchSession(context.Session.Id);
+    await next();
+});
 
 app.UseAuthorization();
 

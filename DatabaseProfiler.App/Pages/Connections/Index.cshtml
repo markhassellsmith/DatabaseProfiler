@@ -13,7 +13,7 @@
             <div class="mb-3">
                 <label asp-for="SelectedSavedConnectionId" class="form-label">Choose either manual entry or a saved connection</label>
                 <select asp-for="SelectedSavedConnectionId" class="form-select" asp-items="Model.SavedConnections" id="savedConnectionId"></select>
-                <small id="savedModeHint" class="form-text text-muted d-block d-none" style="font-size: 0.65rem;">Choose a saved connection to connect without retyping credentials.</small>
+                <small id="savedModeHint" class="form-text text-muted d-block d-none" style="font-size: 0.65rem;">Choose a saved connection to reuse settings and credentials. Access/SQLite profiles still require selecting the database file with Browse each session.</small>
                 <small id="manualModeHint" class="form-text text-muted d-block" style="font-size: 0.65rem;">Manual mode: enter connection details below, then connect (and optionally save as new, using the check box at bottom left).</small>
             </div>
             <div id="manualConnectionSection">
@@ -171,6 +171,32 @@
                 return sanitizeNamePart(selectedProviderLabel, 'Provider');
             };
 
+            const getSelectedSavedProviderType = () => {
+                if (!savedConnectionId || savedConnectionId.value.trim().length === 0 || !savedConnectionId.selectedOptions || savedConnectionId.selectedOptions.length === 0) {
+                    return '';
+                }
+
+                const selectedLabel = (savedConnectionId.selectedOptions[0].text || '').trim().toLowerCase();
+                if (selectedLabel.startsWith('sqlite-')) {
+                    return sqliteValue;
+                }
+
+                if (selectedLabel.startsWith('microsoftaccess-')) {
+                    return microsoftAccessValue;
+                }
+
+                return '';
+            };
+
+            const getEffectiveProviderType = () => {
+                const savedProviderType = getSelectedSavedProviderType();
+                if (savedProviderType) {
+                    return savedProviderType;
+                }
+
+                return providerType ? providerType.value : '';
+            };
+
             const buildSuggestedSavedConnectionName = () => {
                 const selectedProvider = providerType ? providerType.value : '';
                 const selectedProviderLabel = providerType && providerType.selectedOptions && providerType.selectedOptions.length > 0
@@ -242,28 +268,47 @@
                     return;
                 }
 
-                const selectedProvider = providerType ? providerType.value : '';
+                const selectedProvider = getEffectiveProviderType();
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const isSqliteProvider = selectedProvider === sqliteValue;
+                const isFileProvider = isAccessProvider || isSqliteProvider;
                 const useWindowsTrusted = authMethod && authMethod.value === windowsTrustedValue;
                 const hasSavedConnection = savedConnectionId && savedConnectionId.value.trim().length > 0;
+                const hasSavedFileProvider = hasSavedConnection && isFileProvider;
                 const hasServerName = serverName.value.trim().length > 0;
                 const hasSelectedAccessFile = accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0;
                 const hasSelectedSqliteFile = sqliteFilePicker && sqliteFilePicker.files && sqliteFilePicker.files.length > 0;
                 const hasUserName = userName ? userName.value.trim().length > 0 : false;
                 const hasPassword = password ? password.value.trim().length > 0 : false;
+
+                const hasAccessConnectionSource = hasSavedFileProvider
+                    ? hasSelectedAccessFile
+                    : (hasSelectedAccessFile || hasServerName);
+                const hasSqliteConnectionSource = hasSavedFileProvider
+                    ? hasSelectedSqliteFile
+                    : (hasSelectedSqliteFile || hasServerName);
+
                 const hasManualConnectionValues = useWindowsTrusted
                     ? (isAccessProvider
-                        ? (hasSelectedAccessFile || hasServerName)
+                        ? hasAccessConnectionSource
                         : (isSqliteProvider
-                            ? (hasSelectedSqliteFile || hasServerName)
+                            ? hasSqliteConnectionSource
                             : hasServerName))
                     : hasServerName && hasUserName && hasPassword;
 
-                connectButton.disabled = !(hasSavedConnection || hasManualConnectionValues);
+                const canConnectWithSavedSettingsOnly = hasSavedConnection && !hasSavedFileProvider;
+                connectButton.disabled = !(canConnectWithSavedSettingsOnly || hasManualConnectionValues);
 
                 if (manualConnectionSection) {
-                    manualConnectionSection.classList.toggle('d-none', hasSavedConnection);
+                    manualConnectionSection.classList.toggle('d-none', hasSavedConnection && !hasSavedFileProvider);
+                }
+
+                if (isSqliteProvider && sqliteFileGroup) {
+                    sqliteFileGroup.classList.remove('d-none');
+                }
+
+                if (isAccessProvider && accessFileGroup) {
+                    accessFileGroup.classList.remove('d-none');
                 }
 
                 if (savedModeHint) {
@@ -328,7 +373,7 @@
             };
 
             function applyProviderAuthenticationRules() {
-                const selectedProvider = providerType ? providerType.value : '';
+                const selectedProvider = getEffectiveProviderType();
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const isWindowsOnlyProvider = selectedProvider === microsoftAccessValue || selectedProvider === sqliteValue;
                 const windowsOption = Array.from(authMethod.options).find((option) => option.value === windowsTrustedValue);
@@ -352,7 +397,7 @@
             }
 
             function toggleCredentialFields() {
-                const selectedProvider = providerType ? providerType.value : '';
+                const selectedProvider = getEffectiveProviderType();
                 const isPasswordOnlyProvider = selectedProvider === postgreSqlValue || selectedProvider === oracleValue || selectedProvider === mySqlValue || selectedProvider === ibmDb2Value;
                 const isAccessProvider = selectedProvider === microsoftAccessValue;
                 const isSqliteProvider = selectedProvider === sqliteValue;
@@ -374,9 +419,12 @@
 
                 if (selectedAccessFileName) {
                     if (isAccessProvider && accessFilePicker && accessFilePicker.files && accessFilePicker.files.length > 0) {
-                        selectedAccessFileName.textContent = `Selected file: ${accessFilePicker.files[0].name}`;
+                        selectedAccessFileName.textContent = `Selected for this session: ${accessFilePicker.files[0].name}`;
                     } else if (isAccessProvider && persistedAccessFileName) {
-                        selectedAccessFileName.textContent = `Selected file: ${persistedAccessFileName}`;
+                        const isSavedProfile = savedConnectionId && savedConnectionId.value.trim().length > 0;
+                        selectedAccessFileName.textContent = isSavedProfile
+                            ? `Remembered file name: ${persistedAccessFileName} — Browse required for this session.`
+                            : `Selected file: ${persistedAccessFileName}`;
                     } else {
                         selectedAccessFileName.textContent = 'No file selected.';
                     }
@@ -388,9 +436,12 @@
 
                 if (selectedSqliteFileName) {
                     if (isSqliteProvider && sqliteFilePicker && sqliteFilePicker.files && sqliteFilePicker.files.length > 0) {
-                        selectedSqliteFileName.textContent = `Selected file: ${sqliteFilePicker.files[0].name}`;
+                        selectedSqliteFileName.textContent = `Selected for this session: ${sqliteFilePicker.files[0].name}`;
                     } else if (isSqliteProvider && persistedSqliteFileName) {
-                        selectedSqliteFileName.textContent = `Selected file: ${persistedSqliteFileName}`;
+                        const isSavedProfile = savedConnectionId && savedConnectionId.value.trim().length > 0;
+                        selectedSqliteFileName.textContent = isSavedProfile
+                            ? `Remembered file name: ${persistedSqliteFileName} — Browse required for this session.`
+                            : `Selected file: ${persistedSqliteFileName}`;
                     } else {
                         selectedSqliteFileName.textContent = 'No file selected.';
                     }
@@ -434,8 +485,8 @@
 
                     if (selectedAccessFileName) {
                         selectedAccessFileName.textContent = accessFilePicker.files && accessFilePicker.files.length > 0
-                            ? `Selected file: ${accessFilePicker.files[0].name}`
-                            : (persistedAccessFileName ? `Selected file: ${persistedAccessFileName}` : 'No file selected.');
+                            ? `Selected for this session: ${accessFilePicker.files[0].name}`
+                            : (persistedAccessFileName ? `Remembered file name: ${persistedAccessFileName} — Browse required for this session.` : 'No file selected.');
                     }
                     applySuggestedSavedConnectionName();
                     updateConnectionState();
@@ -454,7 +505,7 @@
 
                     if (selectedSqliteFileName) {
                         selectedSqliteFileName.textContent = sqliteFilePicker.files && sqliteFilePicker.files.length > 0
-                            ? `Selected file: ${sqliteFilePicker.files[0].name}`
+                            ? `Selected for this session: ${sqliteFilePicker.files[0].name}`
                             : 'No file selected.';
                     }
                     applySuggestedSavedConnectionName();
@@ -489,7 +540,15 @@
                 userName.addEventListener('change', applySuggestedSavedConnectionName);
             }
             if (savedConnectionId) {
-                savedConnectionId.addEventListener('change', scheduleConnectionStateUpdate);
+                savedConnectionId.addEventListener('change', () => {
+                    const url = new URL(window.location.href);
+                    if (savedConnectionId.value.trim().length > 0) {
+                        url.searchParams.set('SelectedSavedConnectionId', savedConnectionId.value);
+                    } else {
+                        url.searchParams.delete('SelectedSavedConnectionId');
+                    }
+                    window.location.assign(url.toString());
+                });
                 savedConnectionId.addEventListener('input', scheduleConnectionStateUpdate);
             }
             applyProviderAuthenticationRules();
