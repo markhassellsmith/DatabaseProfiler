@@ -10,11 +10,12 @@ A web app for exploring database schemas, profiling table data, and generating d
 - [Explore relationships and constraints](#relationships-and-constraints)
 - [Create and export visual ERDs](#entity-relationship-diagrams)
 - [Generate reports and script packages](#reports-and-exports)
+- [Render migration scripts for a target dialect](#script-migration-assistance)
 - [Personalize the application](#preferences)
 
 ## Database connections
 
-Connect to SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, or Microsoft Access. Save connection profiles for reuse. Feature availability varies by database provider.
+Connect to SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, Microsoft Access, or SQLite. Save connection profiles for reuse. Feature availability varies by database provider.
 
 ![Connection screen showing database providers](Docs/screenshots/feature-providerconnections.png)
 ![Connection screen showing saved connection profiles](Docs/screenshots/feature-savedconnections.png)
@@ -51,11 +52,23 @@ Choose tables and relationship types to build an interactive ERD. Arrange and sa
 
 Create Excel reports for tables, relationships, and constraints, or package selected object scripts in a ZIP file. Long-running table reports run in the background with progress tracking.
 
+Script packages include one file per selected object, a combined script, a manifest, and a migration review report. Source and target dialects are identified in the generated output.
+
 ![Report selection and generated Excel workbook](Docs/screenshots/feature-reports.png)
+
+## Script migration assistance
+
+Choose a script target independently of the connected source provider: the current provider, ANSI SQL (SQL-92 subset), SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, Microsoft Access, or SQLite. Script target can be set globally in Settings and overridden for an individual ZIP export.
+
+Common table DDL is rendered for the selected target, including provider-aware identifier quoting, common data types, and identity syntax. Simple view definitions receive conservative translation for wrappers, quoting, selected common functions, simple casts, and recognized pagination forms. Script Browser provides a source/target migration preview, migration-review notes, a platform adaptation guide, and copy-with-comments support.
+
+Cross-provider procedural code and unsupported vendor-specific expressions are preserved rather than presented as a completed conversion. Views, procedures, functions, triggers, Access objects, defaults, computed expressions, rare types, and similar constructs may carry `PARTIAL TRANSLATION` or `TRANSLATION REQUIRED` notices for manual review. Each ZIP also includes `MIGRATION-REVIEW.txt` so translated and manual-review items can be reviewed before execution in a non-production target environment.
+
+See [Script Generation Modes](Docs/SCRIPT_GENERATION_MODES.md) for scope, supported mappings, limitations, and resolved design decisions.
 
 ## Preferences
 
-Choose from four themes and adjust report and export settings to suit your workflow.
+Choose from four themes, select the default script target dialect, and adjust report and export settings to suit your workflow.
 
 ![Settings and Thems](Docs/screenshots/settings-themes.png)
 

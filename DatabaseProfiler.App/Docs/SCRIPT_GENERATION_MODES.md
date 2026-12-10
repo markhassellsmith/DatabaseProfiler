@@ -2,11 +2,11 @@
 
 ## Overview
 
-**Script Generation Modes** is a system-wide feature that allows users to generate database DDL scripts in either **ANSI SQL Standard** or **Target Platform-Specific** format. This document outlines the architecture, implementation, and integration across all database providers.
+**Script Generation Modes** lets users choose the output target for database DDL independently of the connected source provider. A user can render scripts for the current provider, ANSI SQL, or any supported provider target, enabling migration-oriented exports between supported database platforms.
 
 > **Standards baseline:** The `ANSI SQL Standard` mode targets the common SQL-92 (ANSI SQL:1992) DDL subset. Platform-specific extensions such as `IDENTITY`, `SERIAL`, `AUTO_INCREMENT`, and `GENERATED AS IDENTITY` are excluded and belong in `Target Platform-Specific` mode.
 
-**Status:** Proposed for SQLite launch; retrofittable to all existing providers
+**Status:** Partially implemented (settings + script export rendering override); remaining provider-level translation work is pending
 **Timeline:** Initial implementation with SQLite (Phase 1); retrofit existing providers (Phase 2+)
 **Scope:** All providers that support DDL generation (DiscoverObjectScriptAsync)
 
@@ -288,90 +288,96 @@ public class DatabaseScriptPreferences
 
 ## Implementation Roadmap
 
-### Phase 1: SQLite Launch (This Sprint)
-- [x] Design ScriptGenerationMode enum
-- [x] Document ANSI SQL approach and platform adaptations (this PR)
-- [ ] Implement SQLite DDL reconstruction for ANSI SQL Standard mode
-- [ ] Add "Database Script Generation" setting to Settings UI (radio buttons: ANSI SQL Standard | Target Platform-Specific)
-- [ ] Wire up setting to DDL generation (call DiscoverObjectScriptAsync with selected mode)
-- [ ] Store user preference in settings (persisted across sessions)
-- [ ] Update Script Browser header to show active mode: "DDL Script (ANSI SQL Standard)" or similar
-- [ ] Test both modes with SQLite test database
+### Phase 1: Settings and SQLite Foundations
+- [x] Design the `ScriptDialectOption` selection model
+- [x] Document ANSI SQL approach and platform adaptations
+- [x] Add "Script Generation" settings UI for a migration target (selected provider, ANSI SQL, and explicit provider targets)
+- [x] Persist the user preference across sessions
+- [x] Wire the setting into common table DDL: target-aware type mappings, quoting, identity syntax, and combined-script batch formatting
+- [x] Record both the source provider and target dialect in exported manifests and combined scripts
+- [x] Update Script Browser header to show the configured script target and disclose when displayed definitions remain source-provider SQL
+- [x] Implement an explicit SQLite ANSI mode alongside SQLite-native mode
+- [x] Test both modes with a SQLite test database
 
-### Phase 2: Retrofit Existing Providers (Next Sprint+)
-- [ ] Update IDatabaseMetadataProvider.DiscoverObjectScriptAsync() signature (backward compatible)
-- [ ] SQL Server: Implement ANSI SQL Standard mode
-- [ ] PostgreSQL: Implement ANSI SQL Standard mode
-- [ ] Oracle: Implement ANSI SQL Standard mode
-- [ ] MySQL: Implement ANSI SQL Standard mode
-- [ ] Db2: Implement ANSI SQL Standard mode
-- [ ] Access: Implement ANSI SQL Standard mode (if applicable)
-- [ ] Update all provider tests to verify both modes
+### Phase 2: Provider-Level Target Routing
+- [x] Extend `IDatabaseMetadataProvider.DiscoverObjectScriptAsync()` so the selected target reaches provider script generation; non-SQLite providers retain the backward-compatible default implementation
+- [x] SQL Server: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] PostgreSQL: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] Oracle: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] MySQL: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] Db2: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] Access: target-aware table DDL plus explicit adaptation disclosure for preserved source definitions
+- [x] Propagate the selected target through Script Browser and Script Export object discovery
+- [x] Preserve source object definitions with a prominent `TRANSLATION REQUIRED` warning when automatic conversion is unsafe
+- [x] Add tests for selected-provider, cross-provider target, and ANSI warning behavior
 
-### Phase 3: UX Enhancements (Future)
-- [ ] Add "Platform Adaptation Guide" link in Script Browser help
-- [ ] Add tooltips in Settings explaining each mode
-- [ ] Add "Copy with Platform Comments" option to Script Browser
-- [ ] Add "Export to Target Format" wizard (let user select target platform during export)
-- [ ] Add "Migration Preview" mode (show before/after for target platform)
+### Phase 3: Deeper Translation and UX
+- [x] Translate common view wrappers, identifier quoting, and selected common functions with explicit partial-translation notices
+- [x] Frame Script Browser as a migration preview with safe-rendering and manual-review classifications
+- [x] Expand view-query translation for recognized pagination forms, PostgreSQL/MySQL simple casts, and common temporal/null functions
+- [x] Add provider-specific routine/function/procedure migration rules (preserve source syntax and classify required redesign work)
+- [x] Add `MIGRATION-REVIEW.txt` reports for expressions and constructs that remain unsupported
+- [x] Add "Platform Adaptation Guide" in Script Browser
+- [x] Add tooltips in Settings explaining each target
+- [x] Add "Copy target with migration comments" to Script Browser
+- [x] Add per-export target selection, initialized from the Settings default
+- [x] Add Migration Preview mode with source/target tabs and review classifications
+- [x] Document that procedural-language conversion remains manual rather than claiming unsafe automatic translation
 
 ---
 
 ## Backward Compatibility
 
-✅ **Fully Backward Compatible:**
-- ScriptGenerationMode parameter has default value: `= ScriptGenerationMode.AnsiSqlStandard`
-- Existing calls to `DiscoverObjectScriptAsync()` work unchanged
-- Existing providers (SQL Server, etc.) continue generating their native dialect by default
-- No breaking changes to existing tests or APIs
+✅ **Backward Compatible Through the Provider Extension Point:**
+- Existing calls to `DiscoverObjectScriptAsync()` continue to use the current-provider behavior.
+- `IDatabaseMetadataProvider` supplies a default target-aware overload that delegates to each provider's existing native implementation.
+- SQLite implements the target-aware overload for its explicit native and ANSI table-script modes.
+- Non-SQLite providers preserve native object definitions until deeper Phase 3 semantic translation is implemented; cross-target exports explicitly disclose that limitation.
 
 ---
 
 ## Success Criteria
 
-- [x] ScriptGenerationMode enum designed
+- [x] `ScriptDialectOption` selection model implemented
 - [x] Architecture documented (this file)
-- [x] Integration points identified (IDatabaseMetadataProvider, Settings UI)
-- [ ] SQLite implementation includes both ANSI SQL Standard and Target Platform-Specific modes
-- [ ] Settings UI displays "Database Script Generation" section with mode radio buttons
-- [ ] Script Browser header shows active mode (non-intrusive, read-only)
-- [ ] User preference persisted across sessions
-- [ ] Mode change in Settings affects all subsequent Script Browser windows
-- [ ] All 153+ existing tests pass
-- [ ] SQLite-specific tests verify both ANSI and SQLite-native modes
-- [ ] Platform Adaptation Guide integrated into Script Browser help
-- [ ] Future retrofit plan documented for existing providers
-- [ ] No disruption to existing Script Browser workflow; setting is centralized in Settings UI
+- [x] Script Export and Settings integration points implemented
+- [x] Script Generation settings section displays selected-provider, ANSI, and provider-specific options
+- [x] User preference persisted across sessions
+- [x] SQLite implementation explicitly supports both ANSI SQL Standard and SQLite-native modes
+- [x] Script Browser header shows the configured target (non-intrusive, read-only) and discloses source-definition limitations
+- [x] Mode change in Settings affects all subsequent Script Browser requests
+- [x] Existing and new script-generation tests pass
+- [x] SQLite-specific tests verify both ANSI and SQLite-native modes
+- [x] Platform Adaptation Guide integrated into Script Browser
+- [x] Provider retrofit plan documented
+- [x] No disruption to the existing Script Browser workflow for unimplemented translation paths
 
 ---
 
-## Questions & Open Decisions
+## Resolved Decisions
 
-1. **Storage Location for User Preferences:**
-   - Should this be stored in appsettings, database, or browser storage?
-   - Should it be per-connection or global?
-   - **Recommendation:** Global setting with per-connection override capability
+1. **User preference storage**
+   - **Decision:** Store the default target dialect with the existing encrypted, user-scoped settings file.
+   - **Behavior implemented:** The default is global to the user/application scope, not duplicated per connection. Script Export provides a one-time per-export override initialized from that default.
+   - **Rationale:** This keeps the common preference stable while allowing a migration target to change without modifying saved connections.
 
-2. **Target Platform Selection:**
-   - When user selects "Target Platform-Specific", which platform do they target?
-   - Should Script Browser show second dropdown to select target?
-   - For SQLite: might be SQL Server, PostgreSQL, Oracle, MySQL, Db2
-   - **Recommendation:** Add second dropdown "Target Platform" that enables/disables based on first mode selection
+2. **Target platform selection**
+   - **Decision:** Use a single target-dialect selection containing “Use currently selected provider,” ANSI SQL, and every supported provider.
+   - **Behavior implemented:** The global selection is available in Settings, and Script Export provides the same complete list as an export-specific choice. No dependent two-control mode is used.
 
-3. **Performance:**
-   - Generating both modes for large schemas might be slow
-   - Should we cache generated scripts?
-   - **Recommendation:** Generate on-demand; cache for 5 minutes if unchanged
+3. **Generation performance and caching**
+   - **Decision:** Generate target scripts on demand.
+   - **Behavior implemented:** No script cache is used because metadata freshness and selected object scope are more important than repeated-generation optimization at this stage. Existing export timeout and artifact-size protections remain authoritative.
+   - **Deferred:** Add caching only if measured schema size or repeated exports show a material need.
 
-4. **Documentation Export:**
-   - When exporting multiple tables, what format?
-   - Single SQL file? Multiple files? ZIP archive?
-   - **Recommendation:** ZIP archive with one SQL file per table + schema.sql master file
+4. **Documentation/export packaging**
+   - **Decision:** Export a ZIP package containing one file per selected object, `COMBINED.sql`/`COMBINED.txt`, `MANIFEST.txt`, and `MIGRATION-REVIEW.txt`.
+   - **Behavior implemented:** The package records source and target dialects, plus translation/review notices.
 
-5. **Data Type Mapping Completeness:**
-   - Current mapping covers common types; what about rare types?
-   - UDTs, Array types, JSON types, etc.?
-   - **Recommendation:** Start with common types; add edge cases incrementally
+5. **Data type mapping completeness**
+   - **Decision:** Translate the common cross-provider type set conservatively and preserve unknown or vendor-specific types for explicit review.
+   - **Behavior implemented:** Common character, numeric, date/time, boolean, binary, and identifier types are mapped for supported targets. Migration review output identifies constructs requiring manual validation.
+   - **Deferred:** Add tested mappings for UDTs, arrays, JSON/JSONB, spatial types, intervals, and other provider-specific types as concrete migration cases are encountered.
 
 ---
 

@@ -73,20 +73,96 @@ else
                     : Model.IsAccessProvider ? "Definition / metadata for" : "CREATE script for")
                 @Model.ViewModel.ObjectKindLabel <strong>@Model.ViewModel.ObjectDisplayName</strong>
             </span>
-            <span class="text-muted small">Line-numbered view</span>
+            <span class="text-muted small">
+                Script target: <strong>@Model.ScriptTargetDialect</strong> · Line-numbered view
+            </span>
         </div>
-        <div class="table-responsive script-browser-scroll">
-            <table class="table table-sm mb-0 script-browser-table">
-                <tbody>
-                    @foreach (var line in Model.ViewModel.ScriptLines)
+        @if (Model.IsTargetingDifferentDialect)
+        {
+            <div class="alert alert-warning rounded-0 mb-0 py-2 small" role="note">
+                Migration preview: safe target rendering is shown alongside classified manual-review guidance. Do not execute translated output before reviewing the notes below.
+                <button type="button" class="btn btn-link btn-sm py-0 align-baseline" data-bs-toggle="modal" data-bs-target="#platform-adaptation-guide">Platform Adaptation Guide</button>
+            </div>
+        }
+        @if (Model.ViewModel.MigrationReviewNotes.Count > 0)
+        {
+            <div class="px-3 py-2 border-bottom small">
+                <strong>Migration review</strong>
+                <ul class="mb-0 ps-3">
+                    @foreach (var note in Model.ViewModel.MigrationReviewNotes)
                     {
-                        <tr>
-                            <td class="script-browser-line-number">@line.LineNumber</td>
-                            <td class="script-browser-line-text"><pre class="mb-0">@line.Text</pre></td>
-                        </tr>
+                        <li>@note</li>
                     }
-                </tbody>
-            </table>
+                </ul>
+            </div>
+        }
+        <ul class="nav nav-tabs px-3 pt-2" role="tablist">
+            <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#target-script" type="button">Target preview</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#source-script" type="button">Source definition</button></li>
+        </ul>
+        <div class="tab-content">
+            <div class="tab-pane fade show active" id="target-script">
+                <div class="table-responsive script-browser-scroll">
+                    <table class="table table-sm mb-0 script-browser-table">
+                        <tbody>
+                            @foreach (var line in Model.ViewModel.ScriptLines)
+                            {
+                                <tr><td class="script-browser-line-number">@line.LineNumber</td><td class="script-browser-line-text"><pre class="mb-0">@line.Text</pre></td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="tab-pane fade" id="source-script">
+                <div class="table-responsive script-browser-scroll">
+                    <table class="table table-sm mb-0 script-browser-table">
+                        <tbody>
+                            @foreach (var line in Model.ViewModel.SourceScriptLines)
+                            {
+                                <tr><td class="script-browser-line-number">@line.LineNumber</td><td class="script-browser-line-text"><pre class="mb-0">@line.Text</pre></td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer d-flex justify-content-end">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="copy-target-script">Copy target with migration comments</button>
         </div>
     </div>
+}
+
+<div class="modal fade" id="platform-adaptation-guide" tabindex="-1" aria-labelledby="platform-adaptation-guide-label" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="platform-adaptation-guide-label">Platform Adaptation Guide</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <ol>
+                    <li>Use the target preview for tables and simple views, but preserve the source definition for comparison.</li>
+                    <li>Review every migration-review, partial-translation, and translation-required notice.</li>
+                    <li>Validate types and lengths, identity/generated columns, defaults, collations, computed expressions, constraints, and null semantics.</li>
+                    <li>Manually redesign stored procedures, functions, triggers, Access modules/macros, package bodies, and vendor-specific view expressions.</li>
+                    <li>Execute translated scripts in a migration test environment and compare schema, constraints, representative queries, and result data.</li>
+                </ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.getElementById('copy-target-script')?.addEventListener('click', async (event) => {
+            const lines = Array.from(document.querySelectorAll('#target-script .script-browser-line-text pre')).map(node => node.textContent).join('\n');
+            await navigator.clipboard.writeText(lines);
+            const button = event.currentTarget;
+            if (button instanceof HTMLButtonElement) {
+                const original = button.textContent;
+                button.textContent = 'Copied';
+                window.setTimeout(() => button.textContent = original, 1500);
+            }
+        });
+    </script>
 }

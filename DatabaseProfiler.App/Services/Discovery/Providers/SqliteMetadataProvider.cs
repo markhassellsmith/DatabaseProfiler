@@ -171,7 +171,26 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
-    public async Task<string?> DiscoverObjectScriptAsync(ConnectionSessionModel connection, string databaseName, string objectKind, string objectSchemaName, string objectName, CancellationToken cancellationToken)
+    public Task<string?> DiscoverObjectScriptAsync(ConnectionSessionModel connection, string databaseName, string objectKind, string objectSchemaName, string objectName, CancellationToken cancellationToken)
+    {
+        return DiscoverObjectScriptAsync(
+            connection,
+            databaseName,
+            objectKind,
+            objectSchemaName,
+            objectName,
+            ScriptDialectOption.UseCurrentlySelectedProvider,
+            cancellationToken);
+    }
+
+    public async Task<string?> DiscoverObjectScriptAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        string objectKind,
+        string objectSchemaName,
+        string objectName,
+        ScriptDialectOption scriptDialect,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -179,7 +198,9 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
 
             if (objectKind.Equals("Table", StringComparison.OrdinalIgnoreCase))
             {
-                return await ReconstructTableScriptAsync(sqliteConnection, objectName, cancellationToken);
+                return scriptDialect is ScriptDialectOption.UseCurrentlySelectedProvider or ScriptDialectOption.Sqlite
+                    ? await LoadNativeSqlAsync(sqliteConnection, "table", objectName, cancellationToken)
+                    : await ReconstructTableScriptAsync(sqliteConnection, objectName, cancellationToken);
             }
 
             await using var command = sqliteConnection.CreateCommand();
@@ -471,6 +492,20 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         return objects;
     }
 
+    private static async Task<string?> LoadNativeSqlAsync(SqliteConnection sqliteConnection, string objectType, string objectName, CancellationToken cancellationToken)
+    {
+        await using var command = sqliteConnection.CreateCommand();
+        command.CommandText = "SELECT sql FROM sqlite_schema WHERE type = @type AND name = @name LIMIT 1;";
+        command.Parameters.AddWithValue("@type", objectType);
+        command.Parameters.AddWithValue("@name", objectName);
+
+        var result = await command.ExecuteScalarAsync(cancellationToken) as string;
+        if (string.IsNullOrWhiteSpace(result)) return null;
+
+        var trimmed = result.TrimEnd();
+        return trimmed.EndsWith(';') ? trimmed : trimmed + ";";
+    }
+
     private static async Task<string> ReconstructTableScriptAsync(SqliteConnection sqliteConnection, string tableName, CancellationToken cancellationToken)
     {
         var columns = new List<(string Name, string Type, bool NotNull, string? Default, int PkOrdinal)>();
@@ -714,14 +749,25 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
     private static string MapToAnsiType(string sqliteType)
     {
         var normalized = sqliteType.Trim().ToUpperInvariant();
-        if (normalized.Contains("INT", StringComparison.Ordinal)) return "INT";
-        if (normalized.Contains("CHAR", StringComparison.Ordinal) || normalized.Contains("CLOB", StringComparison.Ordinal) || normalized.Contains("TEXT", StringComparison.Ordinal)) return "VARCHAR(255)";
-        if (normalized.Contains("BLOB", StringComparison.Ordinal)) return "BLOB";
-        if (normalized.Contains("REAL", StringComparison.Ordinal) || normalized.Contains("FLOA", StringComparison.Ordinal) || normalized.Contains("DOUB", StringComparison.Ordinal)) return "DECIMAL(10,2)";
-        if (normalized.Contains("NUM", StringComparison.Ordinal) || normalized.Contains("DEC", StringComparison.Ordinal)) return "DECIMAL(10,2)";
-        if (normalized.Contains("DATE", StringComparison.Ordinal) || normalized.Contains("TIME", StringComparison.Ordinal)) return "TIMESTAMP";
-        if (normalized.Equals("BOOLEAN", StringComparison.Ordinal)) return "SMALLINT";
+        var lengthMatch = Regex.Match(normalized, @"\((?<length>\d+(?:\s*,\s*\d+)?)\)$", RegexOptions.CultureInvariant);
+        var baseType = lengthMatch.Success ? normalized[..lengthMatch.Index].Trim() : normalized;
+        var length = lengthMatch.Success ? lengthMatch.Groups["length"].Value.Replace(" ", string.Empty, StringComparison.Ordinal) : string.Empty;
+
+        if (baseType.Contains("INT", StringComparison.Ordinal)) return "INTEGER";
+        if (baseType is "CHAR" or "NCHAR") return WithAnsiLength("CHAR", length);
+        if (baseType is "VARCHAR" or "NVARCHAR" or "CHARACTER VARYING") return WithAnsiLength("VARCHAR", length);
+        if (baseType.Contains("CLOB", StringComparison.Ordinal) || baseType.Contains("TEXT", StringComparison.Ordinal)) return "CLOB";
+        if (baseType.Contains("BLOB", StringComparison.Ordinal)) return "BLOB";
+        if (baseType.Contains("REAL", StringComparison.Ordinal) || baseType.Contains("FLOA", StringComparison.Ordinal) || baseType.Contains("DOUB", StringComparison.Ordinal)) return "DOUBLE PRECISION";
+        if (baseType.Contains("NUM", StringComparison.Ordinal) || baseType.Contains("DEC", StringComparison.Ordinal)) return WithAnsiLength("DECIMAL", length);
+        if (baseType.Contains("DATE", StringComparison.Ordinal) || baseType.Contains("TIME", StringComparison.Ordinal)) return "TIMESTAMP";
+        if (baseType.Equals("BOOLEAN", StringComparison.Ordinal)) return "BOOLEAN";
         return "VARCHAR(255)";
+    }
+
+    private static string WithAnsiLength(string typeName, string length)
+    {
+        return string.IsNullOrWhiteSpace(length) ? typeName : $"{typeName}({length})";
     }
 
     private static string NormalizeDefault(string defaultValue)

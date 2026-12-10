@@ -95,10 +95,29 @@ public sealed class SqliteMetadataProviderTests
             Assert.AreEqual(2, browser.TableCount);
             Assert.AreEqual(1, browser.ViewCount);
 
-            var tableScript = await provider.DiscoverObjectScriptAsync(connection, databases[0], "Table", string.Empty, "posts", CancellationToken.None);
-            StringAssert.Contains(tableScript, "CREATE TABLE");
-            StringAssert.Contains(tableScript, "PRIMARY KEY");
-            StringAssert.Contains(tableScript, "FOREIGN KEY");
+            var nativeTableScript = await provider.DiscoverObjectScriptAsync(
+                connection,
+                databases[0],
+                "Table",
+                string.Empty,
+                "authors",
+                ScriptDialectOption.Sqlite,
+                CancellationToken.None);
+            StringAssert.Contains(nativeTableScript, "CREATE TABLE authors");
+            StringAssert.Contains(nativeTableScript, "NVARCHAR(70)");
+            Assert.IsFalse(nativeTableScript!.Contains("SQL-92/ANSI-oriented", StringComparison.Ordinal));
+
+            var ansiTableScript = await provider.DiscoverObjectScriptAsync(
+                connection,
+                databases[0],
+                "Table",
+                string.Empty,
+                "authors",
+                ScriptDialectOption.AnsiSql,
+                CancellationToken.None);
+            StringAssert.Contains(ansiTableScript, "SQL-92/ANSI-oriented subset");
+            StringAssert.Contains(ansiTableScript, "VARCHAR(70)");
+            StringAssert.Contains(ansiTableScript, "DECIMAL(10,2)");
 
             var relationships = await provider.DiscoverRelationshipsAsync(connection, databases[0], CancellationToken.None);
             Assert.AreEqual(1, relationships.RelationshipCount);

@@ -51,6 +51,24 @@
         <button type="button" class="btn btn-outline-secondary btn-sm" data-script-export-select-all-objects>Select all objects</button>
     </div>
     <div class="card-body">
+        <div class="row g-3 mb-3">
+            <div class="col-lg-6">
+                <label asp-for="ScriptTargetDialect" class="form-label">Script target for this export</label>
+                <select asp-for="ScriptTargetDialect" class="form-select" title="Overrides the application default for this ZIP package only">
+                    <option value="UseCurrentlySelectedProvider">Use currently selected provider</option>
+                    <option value="AnsiSql">ANSI SQL (SQL-92 subset)</option>
+                    <option value="IBMDb2">IBM Db2</option>
+                    <option value="MicrosoftAccess">Microsoft Access</option>
+                    <option value="MySql">MySQL</option>
+                    <option value="Oracle">Oracle</option>
+                    <option value="PostgreSql">PostgreSQL</option>
+                    <option value="SqlServer">SQL Server</option>
+                    <option value="Sqlite">SQLite</option>
+                </select>
+                <div class="form-text">Defaulted from Settings. Tables and simple views receive target rendering; procedural objects include migration review comments.</div>
+            </div>
+        </div>
+
         <p class="text-muted mb-3">
             @(Model.IsAccessProvider
                 ? "Choose Tables, Queries, Macros, Modules, Forms, and Reports to include in the Access export package."

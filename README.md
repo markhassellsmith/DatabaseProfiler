@@ -2,7 +2,9 @@
 
 For detailed documentation, features, and screenshots, please see [DatabaseProfiler.App/README.md](DatabaseProfiler.App/README.md).
 
-A web app for exploring database schemas, profiling table data, and generating documentation and reports—without writing queries.
+A web app for exploring and profiling database schemas, generating documentation and reports, and assisting with migration-oriented script exports across supported database providers—without writing queries.
+
+Script export supports a selected target dialect (current provider, ANSI SQL, or any supported provider), source/target migration preview, conservative table and simple-view translation, and explicit manual-review reports for vendor-specific or procedural code. See the [main feature guide](DatabaseProfiler.App/README.md#script-migration-assistance) for scope and limitations.
 
 ## Quick Start
 

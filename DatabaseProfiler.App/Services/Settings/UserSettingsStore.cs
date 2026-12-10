@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Reporting;
 using DatabaseProfiler.App.Services.Theme;
 using Microsoft.AspNetCore.DataProtection;
@@ -129,6 +130,11 @@ public sealed class UserSettingsStore : IUserSettingsStore
         if (!ThemeSessionState.TryParseTheme(settings.Theme, out _))
         {
             settings.Theme = "Light";
+        }
+
+        if (!Enum.IsDefined(settings.ScriptDialect))
+        {
+            settings.ScriptDialect = ScriptDialectOption.UseCurrentlySelectedProvider;
         }
 
         return settings;

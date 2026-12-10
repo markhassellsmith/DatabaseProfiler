@@ -71,7 +71,14 @@ public sealed class SqliteTableProfilingServiceTests
 
     private static async Task CreateFixtureDatabaseAsync(string filePath)
     {
-        await using var connection = new SqliteConnection(SqliteConnectionBuilder.BuildConnectionString(filePath));
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = filePath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Cache = SqliteCacheMode.Shared,
+            Pooling = false
+        };
+        await using var connection = new SqliteConnection(builder.ConnectionString);
         await connection.OpenAsync();
 
         await using var command = connection.CreateCommand();

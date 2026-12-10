@@ -21,6 +21,10 @@ public sealed class ScriptBrowserViewModel
     public string? ServerName { get; set; }
 
     public IReadOnlyList<ScriptLineModel> ScriptLines { get; set; } = [];
+
+    public IReadOnlyList<ScriptLineModel> SourceScriptLines { get; set; } = [];
+
+    public IReadOnlyList<string> MigrationReviewNotes { get; set; } = [];
 }
 
 public sealed class ScriptLineModel

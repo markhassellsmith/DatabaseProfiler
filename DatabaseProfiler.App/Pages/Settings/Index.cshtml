@@ -1,4 +1,5 @@
 @page
+@using DatabaseProfiler.App.Models
 @model DatabaseProfiler.App.Pages.Settings.IndexModel
 @{
     ViewData["Title"] = "Settings";
@@ -16,6 +17,7 @@
         <div class="col-lg-3">
             <div class="list-group" role="tablist">
                 <button type="button" class="list-group-item list-group-item-action active" data-bs-toggle="list" data-bs-target="#settings-appearance">Appearance</button>
+                <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-script-generation">Script Generation</button>
                 <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-exports">Export Performance</button>
                 <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-retention">Report Retention</button>
                 <button type="button" class="list-group-item list-group-item-action" data-bs-toggle="list" data-bs-target="#settings-reporting">Table Reports</button>
@@ -35,6 +37,27 @@
                                 <option value="Light">Light · Gray</option>
                                 <option value="LightColors">Light · Navy</option>
                             </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="tab-pane fade" id="settings-script-generation" role="tabpanel">
+                    <div class="card shadow-sm">
+                        <div class="card-header">Script Generation</div>
+                        <div class="card-body">
+                            <label asp-for="Settings.ScriptDialect" class="form-label">Script target dialect</label>
+                            <select asp-for="Settings.ScriptDialect" class="form-select">
+                                <option value="@ScriptDialectOption.UseCurrentlySelectedProvider" title="Preserve the active connection provider's native script syntax">Use currently selected provider</option>
+                                <option value="@ScriptDialectOption.AnsiSql" title="Portable SQL-92 subset for review and adaptation">ANSI SQL (SQL-92 subset)</option>
+                                <option value="@ScriptDialectOption.IBMDb2" title="Render common DDL and simple views for IBM Db2">IBM Db2</option>
+                                <option value="@ScriptDialectOption.MicrosoftAccess" title="Render common DDL for Microsoft Access; procedural objects require redesign">Microsoft Access</option>
+                                <option value="@ScriptDialectOption.MySql" title="Render common DDL and simple views for MySQL">MySQL</option>
+                                <option value="@ScriptDialectOption.Oracle" title="Render common DDL and simple views for Oracle">Oracle</option>
+                                <option value="@ScriptDialectOption.PostgreSql" title="Render common DDL and simple views for PostgreSQL">PostgreSQL</option>
+                                <option value="@ScriptDialectOption.SqlServer" title="Render common DDL and simple views for SQL Server/T-SQL environments">SQL Server</option>
+                                <option value="@ScriptDialectOption.Sqlite" title="Render common DDL and simple views for SQLite">SQLite</option>
+                            </select>
+                            <div class="form-text">Choose a migration script target. Common table DDL and safe view-wrapper changes are rendered for that target; provider-specific expressions and procedural objects are preserved with review notices.</div>
                         </div>
                     </div>
                 </div>

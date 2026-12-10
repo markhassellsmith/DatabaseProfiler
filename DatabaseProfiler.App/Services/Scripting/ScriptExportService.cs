@@ -24,6 +24,7 @@ public sealed class ScriptExportService
         ConnectionSessionModel connection,
         string databaseName,
         IReadOnlyCollection<string> selectedObjectValues,
+        ScriptDialectOption scriptDialect,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -49,6 +50,7 @@ public sealed class ScriptExportService
         }
 
         var browser = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
+        var renderingDialect = ResolveRenderingDialect(connection.ProviderType, scriptDialect);
 
         if (connection.ProviderType == DatabaseProviderType.MicrosoftAccess)
         {
@@ -92,7 +94,7 @@ public sealed class ScriptExportService
         foreach (var selection in selections.OrderBy(item => item.KindOrder).ThenBy(item => item.SchemaName, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.ObjectName, StringComparer.OrdinalIgnoreCase))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            exportItems.Add(await CreateExportItemAsync(connection, databaseName, browser, selection, cancellationToken));
+            exportItems.Add(await CreateExportItemAsync(connection, databaseName, browser, selection, scriptDialect, renderingDialect, cancellationToken));
         }
 
         if (exportItems.Count == 0)
@@ -100,7 +102,7 @@ public sealed class ScriptExportService
             throw new InvalidOperationException("No scriptable objects were found for the selected items.");
         }
 
-        var bytes = CreateZipArchive(connection.ProviderType, connection.ServerName, databaseName, exportItems);
+        var bytes = CreateZipArchive(renderingDialect, connection.ServerName, databaseName, exportItems);
         ExportArtifactValidator.ValidateZip(bytes);
         var safeDatabaseName = SanitizePathSegment(databaseName);
         var fileName = connection.ProviderType == DatabaseProviderType.MicrosoftAccess
@@ -115,20 +117,22 @@ public sealed class ScriptExportService
         string databaseName,
         SchemaBrowserViewModel browser,
         ScriptExportSelection selection,
+        ScriptDialectOption scriptDialect,
+        ScriptRenderingDialect renderingDialect,
         CancellationToken cancellationToken)
     {
         return selection.Kind switch
         {
-            "Table" => await CreateTableExportItemAsync(connection, databaseName, browser.Tables, selection, cancellationToken),
-            "View" => await CreateScriptExportItemAsync(connection, databaseName, browser.Views, selection, "Views", cancellationToken),
-            "StoredProcedure" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Stored Procedures", cancellationToken),
-            "Function" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Functions", cancellationToken),
-            "UserDefinedType" => await CreateUserDefinedTypeExportItemAsync(connection, databaseName, browser.UserDefinedTypes, selection, cancellationToken),
-            "Query" => await CreateScriptExportItemAsync(connection, databaseName, browser.Views, selection, "Queries", cancellationToken),
-            "Macro" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Macros", cancellationToken),
-            "Module" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Modules", cancellationToken),
-            "Form" => await CreateScriptExportItemAsync(connection, databaseName, browser.AccessForms, selection, "Forms", cancellationToken),
-            "Report" => await CreateScriptExportItemAsync(connection, databaseName, browser.AccessReports, selection, "Reports", cancellationToken),
+            "Table" => await CreateTableExportItemAsync(connection, databaseName, browser.Tables, selection, renderingDialect, cancellationToken),
+            "View" => await CreateScriptExportItemAsync(connection, databaseName, browser.Views, selection, "Views", scriptDialect, cancellationToken),
+            "StoredProcedure" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Stored Procedures", scriptDialect, cancellationToken),
+            "Function" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Functions", scriptDialect, cancellationToken),
+            "UserDefinedType" => await CreateUserDefinedTypeExportItemAsync(connection, databaseName, browser.UserDefinedTypes, selection, scriptDialect, cancellationToken),
+            "Query" => await CreateScriptExportItemAsync(connection, databaseName, browser.Views, selection, "Queries", scriptDialect, cancellationToken),
+            "Macro" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Macros", scriptDialect, cancellationToken),
+            "Module" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Modules", scriptDialect, cancellationToken),
+            "Form" => await CreateScriptExportItemAsync(connection, databaseName, browser.AccessForms, selection, "Forms", scriptDialect, cancellationToken),
+            "Report" => await CreateScriptExportItemAsync(connection, databaseName, browser.AccessReports, selection, "Reports", scriptDialect, cancellationToken),
             _ => throw new InvalidOperationException($"Unsupported object kind '{selection.Kind}'.")
         };
     }
@@ -139,6 +143,7 @@ public sealed class ScriptExportService
         IReadOnlyList<SchemaObjectEntryModel> items,
         ScriptExportSelection selection,
         string folderName,
+        ScriptDialectOption scriptDialect,
         CancellationToken cancellationToken)
     {
         var item = items.FirstOrDefault(candidate =>
@@ -156,6 +161,7 @@ public sealed class ScriptExportService
             selection.Kind,
             selection.SchemaName,
             selection.ObjectName,
+            scriptDialect,
             cancellationToken);
 
         var extension = DetermineScriptFileExtension(connection.ProviderType, selection.Kind);
@@ -175,6 +181,7 @@ public sealed class ScriptExportService
         string databaseName,
         IReadOnlyList<UserDefinedTypeModel> items,
         ScriptExportSelection selection,
+        ScriptDialectOption scriptDialect,
         CancellationToken cancellationToken)
     {
         var item = items.FirstOrDefault(candidate =>
@@ -192,6 +199,7 @@ public sealed class ScriptExportService
             selection.Kind,
             selection.SchemaName,
             selection.ObjectName,
+            scriptDialect,
             cancellationToken);
 
         var extension = DetermineScriptFileExtension(connection.ProviderType, selection.Kind);
@@ -211,6 +219,7 @@ public sealed class ScriptExportService
         string databaseName,
         IReadOnlyList<SchemaTableModel> tables,
         ScriptExportSelection selection,
+        ScriptRenderingDialect renderingDialect,
         CancellationToken cancellationToken)
     {
         var table = tables.FirstOrDefault(candidate =>
@@ -230,7 +239,7 @@ public sealed class ScriptExportService
             selection.ObjectName,
             cancellationToken);
 
-        var script = BuildCreateTableScript(connection.ProviderType, table, browser.Columns);
+        var script = BuildCreateTableScript(renderingDialect, table, browser.Columns);
         var extension = DetermineScriptFileExtension(connection.ProviderType, selection.Kind);
         return new ScriptExportItem(
             selection.Kind,
@@ -243,25 +252,26 @@ public sealed class ScriptExportService
             string.Equals(extension, "sql", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static byte[] CreateZipArchive(DatabaseProviderType providerType, string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
+    private static byte[] CreateZipArchive(ScriptRenderingDialect renderingDialect, string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
     {
         using var stream = new MemoryStream();
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            var manifestText = BuildManifestText(serverName, databaseName, exportItems);
+            var manifestText = BuildManifestText(renderingDialect, serverName, databaseName, exportItems);
             WriteTextEntry(archive, "MANIFEST.txt", manifestText);
+            WriteTextEntry(archive, "MIGRATION-REVIEW.txt", BuildMigrationReviewText(renderingDialect, exportItems));
 
             var sqlItems = exportItems.Where(item => item.IsSqlScript).ToArray();
             if (sqlItems.Length > 0)
             {
-                var combinedSqlText = BuildCombinedScriptText(providerType, serverName, databaseName, sqlItems);
+                var combinedSqlText = BuildCombinedScriptText(renderingDialect, serverName, databaseName, sqlItems);
                 WriteTextEntry(archive, "COMBINED.sql", combinedSqlText);
             }
 
             var nonSqlItems = exportItems.Where(item => !item.IsSqlScript).ToArray();
             if (nonSqlItems.Length > 0)
             {
-                var combinedText = BuildCombinedScriptText(providerType, serverName, databaseName, nonSqlItems);
+                var combinedText = BuildCombinedScriptText(renderingDialect, serverName, databaseName, nonSqlItems);
                 WriteTextEntry(archive, "COMBINED.txt", combinedText);
             }
 
@@ -274,13 +284,15 @@ public sealed class ScriptExportService
         return stream.ToArray();
     }
 
-    private static string BuildManifestText(string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
+    private static string BuildManifestText(ScriptRenderingDialect renderingDialect, string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
     {
         var builder = new StringBuilder();
         builder.AppendLine("DatabaseProfiler Script Export Package");
         builder.AppendLine($"Generated: {DateTimeOffset.UtcNow:O}");
         builder.AppendLine($"Server: {serverName}");
         builder.AppendLine($"Database: {databaseName}");
+        builder.AppendLine($"Source provider: {DatabaseProviderCapabilities.GetDisplayName(renderingDialect.SourceProviderType)}");
+        builder.AppendLine($"Script target dialect: {renderingDialect.DisplayName}");
         builder.AppendLine($"Object count: {exportItems.Count}");
         builder.AppendLine();
 
@@ -297,6 +309,8 @@ public sealed class ScriptExportService
 
         var hasSql = exportItems.Any(item => item.IsSqlScript);
         var hasNonSql = exportItems.Any(item => !item.IsSqlScript);
+        builder.AppendLine("Read MIGRATION-REVIEW.txt before executing any cross-provider scripts.");
+        builder.AppendLine();
 
         if (hasSql)
         {
@@ -311,10 +325,54 @@ public sealed class ScriptExportService
         return builder.ToString();
     }
 
-    private static string BuildCombinedScriptText(DatabaseProviderType providerType, string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
+    private static string BuildMigrationReviewText(
+        ScriptRenderingDialect renderingDialect,
+        IReadOnlyList<ScriptExportItem> exportItems)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("DatabaseProfiler Migration Review");
+        builder.AppendLine($"Source provider: {DatabaseProviderCapabilities.GetDisplayName(renderingDialect.SourceProviderType)}");
+        builder.AppendLine($"Script target dialect: {renderingDialect.DisplayName}");
+        builder.AppendLine("Review every item below in a non-production migration environment before execution.");
+        builder.AppendLine();
+
+        foreach (var item in exportItems)
+        {
+            builder.AppendLine($"[{item.KindLabel}] {item.DisplayName}");
+            var comments = (item.ScriptText ?? string.Empty)
+                .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => line.TrimStart().StartsWith("--", StringComparison.Ordinal)
+                    && (line.Contains("MIGRATION REVIEW", StringComparison.OrdinalIgnoreCase)
+                        || line.Contains("PARTIAL TRANSLATION", StringComparison.OrdinalIgnoreCase)
+                        || line.Contains("TRANSLATION REQUIRED", StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+
+            if (comments.Length == 0)
+            {
+                builder.AppendLine(renderingDialect.RequiresTranslation
+                    ? "- Review: no automated migration diagnostic was generated; compare source and target output manually."
+                    : "- Native output: no cross-provider translation requested.");
+            }
+            else
+            {
+                foreach (var comment in comments)
+                {
+                    builder.AppendLine($"- {comment.TrimStart().TrimStart('-').TrimStart()}");
+                }
+            }
+
+            builder.AppendLine();
+        }
+
+        return builder.ToString();
+    }
+
+    private static string BuildCombinedScriptText(ScriptRenderingDialect renderingDialect, string serverName, string databaseName, IReadOnlyList<ScriptExportItem> exportItems)
     {
         var builder = new StringBuilder();
         builder.AppendLine("-- DatabaseProfiler Script Export");
+        builder.AppendLine($"-- Source provider: {DatabaseProviderCapabilities.GetDisplayName(renderingDialect.SourceProviderType)}");
+        builder.AppendLine($"-- Script target dialect: {renderingDialect.DisplayName}");
         builder.AppendLine($"-- Server: {serverName}");
         builder.AppendLine($"-- Database: {databaseName}");
         builder.AppendLine($"-- Generated: {DateTimeOffset.UtcNow:O}");
@@ -327,7 +385,7 @@ public sealed class ScriptExportService
                 ? "-- No CREATE script was returned for this object."
                 : item.ScriptText).TrimEnd());
             builder.AppendLine();
-            if (providerType == DatabaseProviderType.SqlServer)
+            if (renderingDialect.IsSqlServerBatchDialect)
             {
                 builder.AppendLine("GO");
             }
@@ -360,14 +418,20 @@ public sealed class ScriptExportService
         writer.Write(content);
     }
 
-    private static string BuildCreateTableScript(DatabaseProviderType providerType, SchemaTableModel table, IReadOnlyList<SchemaColumnModel> columns)
+    private static string BuildCreateTableScript(ScriptRenderingDialect renderingDialect, SchemaTableModel table, IReadOnlyList<SchemaColumnModel> columns)
     {
         var builder = new StringBuilder();
         builder.AppendLine("-- DatabaseProfiler Script Export");
         builder.AppendLine($"-- Table: {table.DisplayName}");
         builder.AppendLine($"-- Rows: {table.RowCount:N0} | Columns: {table.ColumnCount}");
+        builder.AppendLine($"-- Source provider: {DatabaseProviderCapabilities.GetDisplayName(renderingDialect.SourceProviderType)}");
+        builder.AppendLine($"-- Script target dialect: {renderingDialect.DisplayName}");
+        if (renderingDialect.RequiresTranslation)
+        {
+            builder.AppendLine("-- Adaptation note: Review computed expressions, default expressions, collations, and provider-specific types before execution.");
+        }
         builder.AppendLine();
-        builder.AppendLine($"CREATE TABLE {QuoteQualifiedIdentifier(providerType, table.SchemaName, table.Name)} (");
+        builder.AppendLine($"CREATE TABLE {QuoteQualifiedIdentifier(renderingDialect, table.SchemaName, table.Name)} (");
 
         var primaryKeyColumns = columns.Where(column => column.IsPrimaryKey).ToArray();
         for (var i = 0; i < columns.Count; i++)
@@ -375,7 +439,7 @@ public sealed class ScriptExportService
             var column = columns[i];
             var isLastColumn = i == columns.Count - 1 && primaryKeyColumns.Length == 0;
             builder.Append("    ");
-            builder.Append(QuoteIdentifier(providerType, column.Name));
+            builder.Append(QuoteIdentifier(renderingDialect, column.Name));
             builder.Append(' ');
 
             if (column.IsComputed && !string.IsNullOrWhiteSpace(column.ComputedDefinition))
@@ -385,9 +449,9 @@ public sealed class ScriptExportService
             }
             else
             {
-                builder.Append(column.DataType);
+                builder.Append(RenderDataType(renderingDialect, column));
 
-                if (!string.IsNullOrWhiteSpace(column.ColumnCollation))
+                if (!renderingDialect.RequiresTranslation && !string.IsNullOrWhiteSpace(column.ColumnCollation))
                 {
                     builder.Append(" COLLATE ");
                     builder.Append(column.ColumnCollation);
@@ -395,7 +459,11 @@ public sealed class ScriptExportService
 
                 if (column.IsIdentity)
                 {
-                    builder.Append(FormatIdentity(providerType, column));
+                    var identityFragment = FormatIdentity(renderingDialect, column);
+                    if (!string.IsNullOrWhiteSpace(identityFragment))
+                    {
+                        builder.Append(identityFragment);
+                    }
                 }
 
                 builder.Append(column.IsNullable ? " NULL" : " NOT NULL");
@@ -417,40 +485,54 @@ public sealed class ScriptExportService
 
         if (primaryKeyColumns.Length > 0)
         {
-            var pkColumns = string.Join(", ", primaryKeyColumns.Select(column => QuoteIdentifier(providerType, column.Name)));
-            builder.AppendLine($"    CONSTRAINT {QuoteIdentifier(providerType, $"PK_{table.Name}")} PRIMARY KEY ({pkColumns})");
+            var pkColumns = string.Join(", ", primaryKeyColumns.Select(column => QuoteIdentifier(renderingDialect, column.Name)));
+            builder.AppendLine($"    CONSTRAINT {QuoteIdentifier(renderingDialect, $"PK_{table.Name}")} PRIMARY KEY ({pkColumns})");
         }
 
         builder.AppendLine(");");
         return builder.ToString();
     }
 
-    private static string QuoteQualifiedIdentifier(DatabaseProviderType providerType, string schemaName, string objectName)
+    private static string QuoteQualifiedIdentifier(ScriptRenderingDialect renderingDialect, string schemaName, string objectName)
     {
-        return $"{QuoteIdentifier(providerType, schemaName)}.{QuoteIdentifier(providerType, objectName)}";
+        return string.IsNullOrWhiteSpace(schemaName)
+            ? QuoteIdentifier(renderingDialect, objectName)
+            : $"{QuoteIdentifier(renderingDialect, schemaName)}.{QuoteIdentifier(renderingDialect, objectName)}";
     }
 
-    private static string QuoteIdentifier(DatabaseProviderType providerType, string value)
+    private static string QuoteIdentifier(ScriptRenderingDialect renderingDialect, string value)
     {
-        return providerType switch
+        if (renderingDialect.UseAnsiSql)
+        {
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+        }
+
+        return renderingDialect.ProviderType switch
         {
             DatabaseProviderType.PostgreSql => $"\"{value.Replace("\"", "\"\"")}\"",
             DatabaseProviderType.IBMDb2 => $"\"{value.Replace("\"", "\"\"")}\"",
             DatabaseProviderType.Oracle => $"\"{value.Replace("\"", "\"\"")}\"",
+            DatabaseProviderType.Sqlite => $"\"{value.Replace("\"", "\"\"")}\"",
             DatabaseProviderType.MySql => $"`{value.Replace("`", "``", StringComparison.Ordinal)}`",
             _ => $"[{value.Replace("]", "]]", StringComparison.Ordinal)}]"
         };
     }
 
-    private static string FormatIdentity(DatabaseProviderType providerType, SchemaColumnModel column)
+    private static string FormatIdentity(ScriptRenderingDialect renderingDialect, SchemaColumnModel column)
     {
-        return providerType switch
+        if (renderingDialect.UseAnsiSql)
+        {
+            return string.Empty;
+        }
+
+        return renderingDialect.ProviderType switch
         {
             DatabaseProviderType.PostgreSql => $" GENERATED BY DEFAULT AS IDENTITY (START WITH {column.IdentitySeed ?? 1} INCREMENT BY {column.IdentityIncrement ?? 1})",
             DatabaseProviderType.IBMDb2 => $" GENERATED BY DEFAULT AS IDENTITY (START WITH {column.IdentitySeed ?? 1} INCREMENT BY {column.IdentityIncrement ?? 1})",
             DatabaseProviderType.Oracle => $" GENERATED BY DEFAULT AS IDENTITY (START WITH {column.IdentitySeed ?? 1} INCREMENT BY {column.IdentityIncrement ?? 1})",
             DatabaseProviderType.MySql => " AUTO_INCREMENT",
-            _ => $" IDENTITY({column.IdentitySeed ?? 1},{column.IdentityIncrement ?? 1})"
+            DatabaseProviderType.SqlServer => $" IDENTITY({column.IdentitySeed ?? 1},{column.IdentityIncrement ?? 1})",
+            _ => string.Empty
         };
     }
 
@@ -519,6 +601,265 @@ public sealed class ScriptExportService
         }
 
         return text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Replace("\n", "\r\n", StringComparison.Ordinal);
+    }
+
+    private static string RenderDataType(ScriptRenderingDialect renderingDialect, SchemaColumnModel column)
+    {
+        if (!renderingDialect.RequiresTranslation)
+        {
+            return column.DataType;
+        }
+
+        var sourceType = column.DataType.Trim();
+        var baseType = sourceType;
+        var parameterStart = sourceType.IndexOf('(');
+        if (parameterStart >= 0)
+        {
+            baseType = sourceType[..parameterStart];
+        }
+
+        baseType = baseType.Trim().ToLowerInvariant();
+        var length = string.IsNullOrWhiteSpace(column.LengthDisplay)
+            ? sourceType.Contains('(', StringComparison.Ordinal) ? sourceType[(sourceType.IndexOf('(') + 1)..sourceType.LastIndexOf(')')] : string.Empty
+            : column.LengthDisplay;
+
+        var target = renderingDialect.ProviderType;
+        if (renderingDialect.UseAnsiSql)
+        {
+            return RenderAnsiType(baseType, length, sourceType);
+        }
+
+        return target switch
+        {
+            DatabaseProviderType.SqlServer => RenderSqlServerType(baseType, length, sourceType),
+            DatabaseProviderType.PostgreSql => RenderPostgreSqlType(baseType, length, sourceType),
+            DatabaseProviderType.Oracle => RenderOracleType(baseType, length, sourceType),
+            DatabaseProviderType.MySql => RenderMySqlType(baseType, length, sourceType),
+            DatabaseProviderType.Sqlite => RenderSqliteType(baseType, length, sourceType),
+            DatabaseProviderType.IBMDb2 => RenderDb2Type(baseType, length, sourceType),
+            DatabaseProviderType.MicrosoftAccess => RenderAccessType(baseType, length, sourceType),
+            _ => sourceType
+        };
+    }
+
+    private static string RenderAnsiType(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "CLOB";
+        return type switch
+        {
+        "char" or "nchar" => WithLength("CHAR", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength("VARCHAR", length),
+        "tinyint" or "smallint" => "SMALLINT",
+        "int" or "integer" or "int4" or "mediumint" => "INTEGER",
+        "bigint" or "int8" => "BIGINT",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("DECIMAL", length),
+        "real" or "float4" => "REAL",
+        "float" or "float8" or "double" or "double precision" => "DOUBLE PRECISION",
+        "bit" or "boolean" or "bool" => "BOOLEAN",
+        "date" => "DATE",
+        "time" => "TIME",
+        "datetime" or "datetime2" or "timestamp" or "timestamp with time zone" or "timestamptz" => "TIMESTAMP",
+        "text" or "ntext" or "clob" or "longtext" => "CLOB",
+        "binary" or "varbinary" or "bytea" or "blob" or "raw" or "long raw" => "BLOB",
+        "uuid" or "uniqueidentifier" => "CHAR(36)",
+        _ => sourceType
+        };
+    }
+
+    private static string RenderSqlServerType(string type, string length, string sourceType) => type switch
+    {
+        "char" or "nchar" => WithLength(type == "nchar" ? "nchar" : "char", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength(type.StartsWith('n') ? "nvarchar" : "varchar", length),
+        "tinyint" => "tinyint",
+        "smallint" or "int2" => "smallint",
+        "int" or "integer" or "int4" or "mediumint" => "int",
+        "bigint" or "int8" => "bigint",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("decimal", length),
+        "real" or "float4" => "real",
+        "float" or "float8" or "double" or "double precision" => "float",
+        "boolean" or "bool" => "bit",
+        "bit" => "bit",
+        "date" => "date",
+        "time" => "time",
+        "datetime" or "timestamp" or "timestamp with time zone" or "timestamptz" => "datetime2",
+        "datetime2" => "datetime2",
+        "text" or "clob" or "longtext" => "nvarchar(max)",
+        "ntext" => "nvarchar(max)",
+        "binary" or "varbinary" => WithLength(type == "binary" ? "binary" : "varbinary", length),
+        "bytea" or "blob" or "raw" or "long raw" => "varbinary(max)",
+        "uuid" => "uniqueidentifier",
+        "uniqueidentifier" => "uniqueidentifier",
+        _ => sourceType
+    };
+
+    private static string RenderPostgreSqlType(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "text";
+        return type switch
+        {
+        "char" or "nchar" => WithLength("char", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength("varchar", length),
+        "tinyint" or "smallint" or "int2" => "smallint",
+        "int" or "integer" or "int4" or "mediumint" => "integer",
+        "bigint" or "int8" => "bigint",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("numeric", length),
+        "real" or "float4" => "real",
+        "float" or "float8" or "double" or "double precision" => "double precision",
+        "bit" or "boolean" or "bool" => "boolean",
+        "date" => "date",
+        "time" => "time",
+        "datetime" or "datetime2" or "timestamp" => "timestamp",
+        "timestamp with time zone" or "timestamptz" => "timestamptz",
+        "text" or "ntext" or "clob" or "longtext" => "text",
+        "binary" or "varbinary" or "bytea" or "blob" or "raw" or "long raw" => "bytea",
+        "uuid" or "uniqueidentifier" => "uuid",
+        _ => sourceType
+        };
+    }
+
+    private static string RenderOracleType(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "CLOB";
+        return type switch
+        {
+        "char" or "nchar" => WithLength(type == "nchar" ? "NCHAR" : "CHAR", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength(type == "nvarchar" ? "NVARCHAR2" : "VARCHAR2", length),
+        "tinyint" or "smallint" or "int2" => "NUMBER(3)",
+        "int" or "integer" or "int4" or "mediumint" => "NUMBER(10)",
+        "bigint" or "int8" => "NUMBER(19)",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("NUMBER", length),
+        "real" or "float4" or "float" or "float8" or "double" or "double precision" => "BINARY_DOUBLE",
+        "bit" or "boolean" or "bool" => "NUMBER(1)",
+        "date" or "datetime" or "datetime2" or "timestamp" => "DATE",
+        "timestamp with time zone" or "timestamptz" => "TIMESTAMP WITH TIME ZONE",
+        "time" => "TIMESTAMP",
+        "text" or "ntext" or "clob" or "longtext" => "CLOB",
+        "binary" or "varbinary" or "bytea" or "blob" => "BLOB",
+        "raw" or "long raw" => "RAW",
+        "uuid" or "uniqueidentifier" => "RAW(16)",
+        _ => sourceType
+        };
+    }
+
+    private static string RenderMySqlType(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "LONGTEXT";
+        return type switch
+        {
+        "char" or "nchar" => WithLength("CHAR", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength("VARCHAR", length),
+        "tinyint" => "TINYINT",
+        "smallint" or "int2" => "SMALLINT",
+        "int" or "integer" or "int4" or "mediumint" => "INT",
+        "bigint" or "int8" => "BIGINT",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("DECIMAL", length),
+        "real" or "float4" => "FLOAT",
+        "float" or "float8" or "double" or "double precision" => "DOUBLE",
+        "bit" or "boolean" or "bool" => "BOOLEAN",
+        "date" => "DATE",
+        "time" => "TIME",
+        "datetime" or "datetime2" or "timestamp" => "DATETIME",
+        "timestamp with time zone" or "timestamptz" => "TIMESTAMP",
+        "text" or "ntext" or "clob" => "LONGTEXT",
+        "longtext" => "LONGTEXT",
+        "binary" or "varbinary" => WithLength(type == "binary" ? "BINARY" : "VARBINARY", length),
+        "bytea" or "blob" or "raw" or "long raw" => "LONGBLOB",
+        "uuid" or "uniqueidentifier" => "CHAR(36)",
+        _ => sourceType
+        };
+    }
+
+    private static string RenderSqliteType(string type, string length, string sourceType) => type switch
+    {
+        "tinyint" or "smallint" or "int2" or "int" or "integer" or "int4" or "mediumint" or "bigint" or "int8" or "bit" or "boolean" or "bool" or "date" or "time" or "datetime" or "datetime2" or "timestamp" or "timestamp with time zone" or "timestamptz" => "INTEGER",
+        "decimal" or "numeric" or "number" or "dec" or "real" or "float4" or "float" or "float8" or "double" or "double precision" => "REAL",
+        "binary" or "varbinary" or "bytea" or "blob" or "raw" or "long raw" => "BLOB",
+        "char" or "nchar" or "varchar" or "nvarchar" or "character varying" or "varchar2" or "text" or "ntext" or "clob" or "longtext" or "uuid" or "uniqueidentifier" => "TEXT",
+        _ => sourceType
+    };
+
+    private static string RenderDb2Type(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "CLOB";
+        return type switch
+        {
+        "char" or "nchar" => WithLength("CHAR", length),
+        "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength("VARCHAR", length),
+        "tinyint" or "smallint" or "int2" => "SMALLINT",
+        "int" or "integer" or "int4" or "mediumint" => "INTEGER",
+        "bigint" or "int8" => "BIGINT",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("DECIMAL", length),
+        "real" or "float4" => "REAL",
+        "float" or "float8" or "double" or "double precision" => "DOUBLE",
+        "bit" or "boolean" or "bool" => "BOOLEAN",
+        "date" => "DATE",
+        "time" => "TIME",
+        "datetime" or "datetime2" or "timestamp" or "timestamp with time zone" or "timestamptz" => "TIMESTAMP",
+        "text" or "ntext" or "clob" or "longtext" => "CLOB",
+        "binary" or "varbinary" or "bytea" or "blob" or "raw" or "long raw" => "BLOB",
+        "uuid" or "uniqueidentifier" => "CHAR(36)",
+        _ => sourceType
+        };
+    }
+
+    private static string RenderAccessType(string type, string length, string sourceType)
+    {
+        if (IsUnboundedCharacterType(type, length)) return "MEMO";
+        return type switch
+        {
+        "char" or "nchar" or "varchar" or "nvarchar" or "character varying" or "varchar2" => WithLength("TEXT", length),
+        "tinyint" or "smallint" or "int2" or "int" or "integer" or "int4" or "mediumint" or "bit" or "boolean" or "bool" => "LONG",
+        "bigint" or "int8" => "DECIMAL(19,0)",
+        "decimal" or "numeric" or "number" or "dec" => WithLength("DECIMAL", length),
+        "real" or "float4" => "SINGLE",
+        "float" or "float8" or "double" or "double precision" => "DOUBLE",
+        "date" or "time" or "datetime" or "datetime2" or "timestamp" or "timestamp with time zone" or "timestamptz" => "DATETIME",
+        "text" or "ntext" or "clob" or "longtext" => "MEMO",
+        "binary" or "varbinary" or "bytea" or "blob" or "raw" or "long raw" => "LONGBINARY",
+        "uuid" or "uniqueidentifier" => "GUID",
+        _ => sourceType
+        };
+    }
+
+    private static bool IsUnboundedCharacterType(string type, string length)
+    {
+        return type is "char" or "nchar" or "varchar" or "nvarchar" or "character varying" or "varchar2"
+            && length.Equals("max", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string WithLength(string type, string length) => string.IsNullOrWhiteSpace(length)
+        ? type
+        : $"{type}({length})";
+
+    private static ScriptRenderingDialect ResolveRenderingDialect(DatabaseProviderType connectedProviderType, ScriptDialectOption scriptDialect)
+    {
+        return scriptDialect switch
+        {
+            ScriptDialectOption.UseCurrentlySelectedProvider => new ScriptRenderingDialect(connectedProviderType, connectedProviderType, false),
+            ScriptDialectOption.AnsiSql => new ScriptRenderingDialect(connectedProviderType, connectedProviderType, true),
+            ScriptDialectOption.SqlServer => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.SqlServer, false),
+            ScriptDialectOption.PostgreSql => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.PostgreSql, false),
+            ScriptDialectOption.Oracle => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.Oracle, false),
+            ScriptDialectOption.MySql => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.MySql, false),
+            ScriptDialectOption.Sqlite => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.Sqlite, false),
+            ScriptDialectOption.IBMDb2 => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.IBMDb2, false),
+            ScriptDialectOption.MicrosoftAccess => new ScriptRenderingDialect(connectedProviderType, DatabaseProviderType.MicrosoftAccess, false),
+            _ => new ScriptRenderingDialect(connectedProviderType, connectedProviderType, false)
+        };
+    }
+
+    private readonly record struct ScriptRenderingDialect(
+        DatabaseProviderType SourceProviderType,
+        DatabaseProviderType ProviderType,
+        bool UseAnsiSql)
+    {
+        public bool IsSqlServerBatchDialect => !UseAnsiSql && ProviderType == DatabaseProviderType.SqlServer;
+
+        public bool RequiresTranslation => UseAnsiSql || ProviderType != SourceProviderType;
+
+        public string DisplayName => UseAnsiSql
+            ? "ANSI SQL (SQL-92 subset)"
+            : DatabaseProviderCapabilities.GetDisplayName(ProviderType);
     }
 
     private static IEnumerable<ScriptExportSelection> ParseSelectedObjectValues(IReadOnlyCollection<string> selectedObjectValues)

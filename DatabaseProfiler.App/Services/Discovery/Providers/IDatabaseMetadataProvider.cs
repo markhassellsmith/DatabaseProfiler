@@ -30,6 +30,18 @@ public interface IDatabaseMetadataProvider
         string objectName,
         CancellationToken cancellationToken);
 
+    Task<string?> DiscoverObjectScriptAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        string objectKind,
+        string objectSchemaName,
+        string objectName,
+        ScriptDialectOption scriptDialect,
+        CancellationToken cancellationToken)
+    {
+        return DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, cancellationToken);
+    }
+
     Task<RelationshipBrowserViewModel> DiscoverRelationshipsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken);
 
     Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken);

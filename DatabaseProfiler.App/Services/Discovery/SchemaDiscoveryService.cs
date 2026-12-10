@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery.Providers;
+using DatabaseProfiler.App.Services.Scripting;
 
 namespace DatabaseProfiler.App.Services.Discovery;
 
@@ -139,6 +140,25 @@ public sealed class SchemaDiscoveryService
         string objectName,
         CancellationToken cancellationToken)
     {
+        return await DiscoverScriptBrowserAsync(
+            connection,
+            databaseName,
+            objectKind,
+            objectSchemaName,
+            objectName,
+            ScriptDialectOption.UseCurrentlySelectedProvider,
+            cancellationToken);
+    }
+
+    public async Task<ScriptBrowserViewModel> DiscoverScriptBrowserAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        string objectKind,
+        string objectSchemaName,
+        string objectName,
+        ScriptDialectOption scriptDialect,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(connection);
 
         if (string.IsNullOrWhiteSpace(connection.ServerName))
@@ -161,7 +181,9 @@ public sealed class SchemaDiscoveryService
             throw new InvalidOperationException("An object name is required before script discovery can run.");
         }
 
-        var script = await DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, cancellationToken);
+        var provider = _providerResolver.Resolve(connection);
+        var sourceScript = await provider.DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, cancellationToken);
+        var script = await DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, scriptDialect, cancellationToken);
         var scriptLines = SplitScriptLines(script);
 
         return new ScriptBrowserViewModel
@@ -171,6 +193,13 @@ public sealed class SchemaDiscoveryService
             ObjectName = objectName,
             ObjectSchemaName = objectSchemaName,
             ScriptLines = scriptLines,
+            SourceScriptLines = SplitScriptLines(sourceScript),
+            MigrationReviewNotes = ScriptMigrationReview.Analyze(
+                connection.ProviderType,
+                scriptDialect,
+                objectKind,
+                sourceScript ?? string.Empty,
+                script ?? string.Empty),
             ScriptStatusMessage = scriptLines.Count == 0
                 ? BuildUnavailableScriptMessage(connection.ProviderType)
                 : null,
@@ -214,12 +243,31 @@ public sealed class SchemaDiscoveryService
         };
     }
 
+    public Task<string?> DiscoverObjectScriptAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        string objectKind,
+        string objectSchemaName,
+        string objectName,
+        CancellationToken cancellationToken)
+    {
+        return DiscoverObjectScriptAsync(
+            connection,
+            databaseName,
+            objectKind,
+            objectSchemaName,
+            objectName,
+            ScriptDialectOption.UseCurrentlySelectedProvider,
+            cancellationToken);
+    }
+
     public async Task<string?> DiscoverObjectScriptAsync(
         ConnectionSessionModel connection,
         string databaseName,
         string objectKind,
         string objectSchemaName,
         string objectName,
+        ScriptDialectOption scriptDialect,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -245,7 +293,10 @@ public sealed class SchemaDiscoveryService
         }
 
         var provider = _providerResolver.Resolve(connection);
-        return await provider.DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, cancellationToken);
+        var script = await provider.DiscoverObjectScriptAsync(connection, databaseName, objectKind, objectSchemaName, objectName, scriptDialect, cancellationToken);
+        return string.IsNullOrWhiteSpace(script)
+            ? script
+            : ScriptDialectTarget.AddSourceDefinitionWarning(script, connection.ProviderType, scriptDialect, objectKind);
     }
 
     public async Task<SchemaBrowserViewModel> DiscoverAsync(

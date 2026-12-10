@@ -5,6 +5,7 @@ using DatabaseProfiler.App.Services.Discovery;
 using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
 using DatabaseProfiler.App.Services.Scripting;
+using DatabaseProfiler.App.Services.Settings;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -13,14 +14,21 @@ namespace DatabaseProfiler.App.Pages.Reports;
 
 public class ScriptExportModel : PageModel
 {
+    private const string AnonymousSettingsScopeCookie = "DatabaseProfiler.AnonymousSettingsScope";
     private readonly SchemaDiscoveryService _schemaDiscoveryService;
     private readonly ScriptExportService _scriptExportService;
+    private readonly IUserSettingsStore _settingsStore;
     private readonly ExportRobustnessOptions _exportOptions;
 
-    public ScriptExportModel(SchemaDiscoveryService schemaDiscoveryService, ScriptExportService scriptExportService, IOptions<ExportRobustnessOptions> exportOptions)
+    public ScriptExportModel(
+        SchemaDiscoveryService schemaDiscoveryService,
+        ScriptExportService scriptExportService,
+        IUserSettingsStore settingsStore,
+        IOptions<ExportRobustnessOptions> exportOptions)
     {
         _schemaDiscoveryService = schemaDiscoveryService;
         _scriptExportService = scriptExportService;
+        _settingsStore = settingsStore;
         _exportOptions = exportOptions.Value;
     }
 
@@ -29,6 +37,9 @@ public class ScriptExportModel : PageModel
 
     [BindProperty]
     public string[] SelectedObjectValues { get; set; } = [];
+
+    [BindProperty]
+    public ScriptDialectOption ScriptTargetDialect { get; set; } = ScriptDialectOption.UseCurrentlySelectedProvider;
 
     [BindProperty(SupportsGet = true)]
     public string[] SelectedSchemas { get; set; } = [];
@@ -106,6 +117,7 @@ public class ScriptExportModel : PageModel
                 connection,
                 DatabaseName,
                 SelectedObjectValues,
+                ScriptTargetDialect,
                 exportTimeout.Token);
 
             return File(export.Content, export.ContentType, export.FileName);
@@ -129,6 +141,11 @@ public class ScriptExportModel : PageModel
 
     private async Task LoadPageModelAsync(CancellationToken cancellationToken)
     {
+        if (HttpMethods.IsGet(Request.Method))
+        {
+            ScriptTargetDialect = _settingsStore.Load(GetOrCreateUserScopeId()).ScriptDialect;
+        }
+
         var connection = HttpContext.Session.GetConnection();
         IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
@@ -272,5 +289,31 @@ public class ScriptExportModel : PageModel
             UserDefinedTypes = userDefinedTypes,
             UserDefinedTypeCount = userDefinedTypes.Length
         };
+    }
+
+    private string GetOrCreateUserScopeId()
+    {
+        if (User.Identity?.IsAuthenticated == true && !string.IsNullOrWhiteSpace(User.Identity.Name))
+        {
+            return $"auth:{User.Identity.Name}";
+        }
+
+        if (Request.Cookies.TryGetValue(AnonymousSettingsScopeCookie, out var existingScopeId)
+            && Guid.TryParse(existingScopeId, out _))
+        {
+            return $"anon:{existingScopeId}";
+        }
+
+        var generatedScopeId = Guid.NewGuid().ToString("N");
+        Response.Cookies.Append(AnonymousSettingsScopeCookie, generatedScopeId, new CookieOptions
+        {
+            HttpOnly = true,
+            IsEssential = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            Expires = DateTimeOffset.UtcNow.AddYears(2)
+        });
+
+        return $"anon:{generatedScopeId}";
     }
 }
