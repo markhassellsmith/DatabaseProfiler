@@ -37,6 +37,11 @@
         <div class="col-md-2 text-end">
             <form method="post" asp-page-handler="Export" class="d-inline">
                 <input type="hidden" asp-for="SelectedDatabaseName" />
+                <input type="hidden" name="SchemaSelectionSubmitted" value="true" />
+                @foreach (var selectedSchema in Model.SelectedSchemas)
+                {
+                    <input type="hidden" name="SelectedSchemas" value="@selectedSchema" />
+                }
                 <button type="submit" class="btn btn-success btn-sm">
                     <i class="bi bi-file-earmark-excel"></i> Export to Excel
                 </button>

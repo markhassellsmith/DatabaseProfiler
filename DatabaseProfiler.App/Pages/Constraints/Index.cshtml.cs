@@ -66,6 +66,30 @@ public class IndexModel : PageModel
         try
         {
             var constraints = await _schemaDiscoveryService.DiscoverConstraintsAsync(connection, SelectedDatabaseName, exportTimeout.Token);
+
+            if (DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType))
+            {
+                var availableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    exportTimeout.Token);
+                var selectedSchemas = SchemaScopeCodec.ResolveSelection(
+                    SelectedSchemas,
+                    availableSchemas,
+                    connection.SelectedSchemaScope,
+                    SchemaSelectionSubmitted).ToArray();
+                var selectedSet = new HashSet<string>(selectedSchemas, StringComparer.OrdinalIgnoreCase);
+
+                constraints = new ConstraintBrowserViewModel
+                {
+                    ServerName = constraints.ServerName,
+                    DatabaseName = constraints.DatabaseName,
+                    Constraints = constraints.Constraints
+                        .Where(item => selectedSet.Contains(item.SchemaName))
+                        .ToArray()
+                };
+            }
+
             if (constraints?.Constraints == null || constraints.Constraints.Count == 0)
             {
                 return BadRequest("No constraints to export.");
