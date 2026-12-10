@@ -191,20 +191,46 @@ internal static class MySqlConstraintDiscovery
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
+            var schemaName = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var checkCondition = reader.GetString(3);
+            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, schemaName, tableName, cancellationToken);
+
             constraints.Add(new ConstraintModel
             {
                 Type = ConstraintType.Check,
                 Name = reader.GetString(2),
-                SchemaName = reader.GetString(0),
-                TableName = reader.GetString(1),
-                Columns = "N/A",
-                CheckCondition = reader.GetString(3),
+                SchemaName = schemaName,
+                TableName = tableName,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkCondition, tableColumns, DatabaseProviderType.MySql),
+                CheckCondition = checkCondition,
                 IsEnabled = true,
                 IsValidated = true
             });
         }
 
         return constraints;
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadTableColumnNamesAsync(
+        MySqlConnection sqlConnection,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @schema AND TABLE_NAME = @table ORDER BY ORDINAL_POSITION;";
+        command.Parameters.AddWithValue("@schema", schemaName);
+        command.Parameters.AddWithValue("@table", tableName);
+
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(0));
+        }
+
+        return columns;
     }
 
     private static async Task<List<ConstraintModel>> LoadNotNullConstraintsAsync(

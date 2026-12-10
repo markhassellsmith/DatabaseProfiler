@@ -222,13 +222,17 @@ internal static class PostgreSqlConstraintDiscovery
                 ? definition.Substring(definition.IndexOf("CHECK", StringComparison.OrdinalIgnoreCase) + 5).Trim()
                 : definition;
 
+            var schemaName = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, schemaName, tableName, cancellationToken);
+
             constraints.Add(new ConstraintModel
             {
                 Type = ConstraintType.Check,
                 Name = reader.GetString(2),
-                SchemaName = reader.GetString(0),
-                TableName = reader.GetString(1),
-                Columns = "N/A",
+                SchemaName = schemaName,
+                TableName = tableName,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkCondition, tableColumns, DatabaseProviderType.PostgreSql),
                 CheckCondition = checkCondition,
                 IsEnabled = true,
                 IsValidated = true
@@ -236,6 +240,27 @@ internal static class PostgreSqlConstraintDiscovery
         }
 
         return constraints;
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadTableColumnNamesAsync(
+        NpgsqlConnection sqlConnection,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = "SELECT column_name FROM information_schema.columns WHERE table_schema = @schema AND table_name = @table ORDER BY ordinal_position;";
+        command.Parameters.AddWithValue("schema", schemaName);
+        command.Parameters.AddWithValue("table", tableName);
+
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(0));
+        }
+
+        return columns;
     }
 
     private static async Task<List<ConstraintModel>> LoadNotNullConstraintsAsync(

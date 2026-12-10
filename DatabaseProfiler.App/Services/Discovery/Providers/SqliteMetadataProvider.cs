@@ -331,7 +331,9 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
 
                 await AddUniqueConstraintsAsync(sqliteConnection, tableName, constraints, cancellationToken);
                 await AddForeignKeyConstraintsAsync(sqliteConnection, tableName, constraints, cancellationToken);
-                await AddCheckConstraintsAsync(tableName, tableSql, constraints);
+
+                var tableColumnNames = await LoadTableColumnNamesAsync(sqliteConnection, tableName, cancellationToken);
+                await AddCheckConstraintsAsync(tableName, tableSql, tableColumnNames, constraints);
             }
 
             return new ConstraintBrowserViewModel
@@ -664,7 +666,11 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
-    private static Task AddCheckConstraintsAsync(string tableName, string? tableSql, List<ConstraintModel> constraints)
+    private static Task AddCheckConstraintsAsync(
+        string tableName,
+        string? tableSql,
+        IReadOnlyCollection<string> tableColumnNames,
+        List<ConstraintModel> constraints)
     {
         if (string.IsNullOrWhiteSpace(tableSql)) return Task.CompletedTask;
 
@@ -677,7 +683,7 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
                 Name = $"CK_{tableName}_{constraints.Count(c => c.Type == ConstraintType.Check) + 1}",
                 SchemaName = string.Empty,
                 TableName = tableName,
-                Columns = string.Empty,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(condition, tableColumnNames, DatabaseProviderType.Sqlite),
                 CheckCondition = condition,
                 IsEnabled = true,
                 IsValidated = true
@@ -685,6 +691,24 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
 
         return Task.CompletedTask;
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadTableColumnNamesAsync(
+        SqliteConnection sqliteConnection,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqliteConnection.CreateCommand();
+        command.CommandText = $"PRAGMA table_info({QuoteIdentifier(tableName)});";
+
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(1));
+        }
+
+        return columns;
     }
 
     private static string MapToAnsiType(string sqliteType)

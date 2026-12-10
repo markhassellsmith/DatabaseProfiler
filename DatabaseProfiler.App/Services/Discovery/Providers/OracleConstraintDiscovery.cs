@@ -203,6 +203,7 @@ internal static class OracleConstraintDiscovery
                 ac.owner,
                 ac.table_name,
                 ac.constraint_name,
+                ac.search_condition,
                 ac.status
             FROM all_constraints ac
             WHERE ac.constraint_type = 'C'
@@ -214,22 +215,47 @@ internal static class OracleConstraintDiscovery
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
         {
-            var status = reader.GetString(3);
+            var schemaName = reader.GetString(0);
+            var tableName = reader.GetString(1);
+            var checkCondition = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
+            var status = reader.GetString(4);
+            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, schemaName, tableName, cancellationToken);
 
             constraints.Add(new ConstraintModel
             {
                 Type = ConstraintType.Check,
                 Name = reader.GetString(2),
-                SchemaName = reader.GetString(0),
-                TableName = reader.GetString(1),
-                Columns = "N/A",
-                CheckCondition = null,
+                SchemaName = schemaName,
+                TableName = tableName,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkCondition, tableColumns, DatabaseProviderType.Oracle),
+                CheckCondition = checkCondition,
                 IsEnabled = status.Equals("ENABLED", StringComparison.OrdinalIgnoreCase),
                 IsValidated = true
             });
         }
 
         return constraints;
+    }
+
+    private static async Task<IReadOnlyList<string>> LoadTableColumnNamesAsync(
+        OracleConnection sqlConnection,
+        string schemaName,
+        string tableName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = "SELECT column_name FROM all_tab_columns WHERE owner = :schema AND table_name = :table ORDER BY column_id";
+        command.Parameters.Add(new OracleParameter(":schema", schemaName));
+        command.Parameters.Add(new OracleParameter(":table", tableName));
+
+        var columns = new List<string>();
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            columns.Add(reader.GetString(0));
+        }
+
+        return columns;
     }
 
     private static async Task<List<ConstraintModel>> LoadNotNullConstraintsAsync(

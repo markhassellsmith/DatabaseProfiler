@@ -110,6 +110,12 @@ public sealed class SqliteMetadataProviderTests
             Assert.IsTrue(constraints.ForeignKeyCount > 0);
             Assert.IsTrue(constraints.UniqueCount > 0);
             Assert.IsTrue(constraints.CheckCount > 0);
+
+            var ageCheck = constraints.Constraints.Single(constraint =>
+                constraint.Type == ConstraintType.Check
+                && constraint.TableName == "posts"
+                && constraint.CheckCondition.Contains("age", StringComparison.OrdinalIgnoreCase));
+            Assert.AreEqual("age", ageCheck.Columns);
         }
         finally
         {
