@@ -200,22 +200,30 @@ internal static class Db2ConstraintDiscovery
             ORDER BY t.TABSCHEMA, t.TABNAME, c.CONSTNAME
             """;
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        var checkRows = new List<(string SchemaName, string TableName, string Name, string Condition)>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            var schemaName = reader.GetString(0);
-            var tableName = reader.GetString(1);
-            var checkCondition = reader.IsDBNull(3) ? string.Empty : reader.GetString(3);
-            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, schemaName, tableName, cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                checkRows.Add((
+                    reader.GetString(0),
+                    reader.GetString(1),
+                    reader.GetString(2),
+                    reader.IsDBNull(3) ? string.Empty : reader.GetString(3)));
+            }
+        }
 
+        foreach (var checkRow in checkRows)
+        {
+            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, checkRow.SchemaName, checkRow.TableName, cancellationToken);
             constraints.Add(new ConstraintModel
             {
                 Type = ConstraintType.Check,
-                Name = reader.GetString(2),
-                SchemaName = schemaName,
-                TableName = tableName,
-                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkCondition, tableColumns, DatabaseProviderType.IBMDb2),
-                CheckCondition = checkCondition,
+                Name = checkRow.Name,
+                SchemaName = checkRow.SchemaName,
+                TableName = checkRow.TableName,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkRow.Condition, tableColumns, DatabaseProviderType.IBMDb2),
+                CheckCondition = checkRow.Condition,
                 IsEnabled = true,
                 IsValidated = true
             });

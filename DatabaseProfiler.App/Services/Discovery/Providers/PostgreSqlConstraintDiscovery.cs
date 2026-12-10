@@ -213,27 +213,31 @@ internal static class PostgreSqlConstraintDiscovery
             ORDER BY t.table_schema, t.table_name, c.constraint_name
             """;
 
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        var checkRows = new List<(string SchemaName, string TableName, string Name, string Condition)>();
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken))
         {
-            var definition = reader.GetString(3);
-            // Extract CHECK condition from definition (format: "CHECK ((condition))")
-            var checkCondition = definition.Contains("CHECK", StringComparison.OrdinalIgnoreCase)
-                ? definition.Substring(definition.IndexOf("CHECK", StringComparison.OrdinalIgnoreCase) + 5).Trim()
-                : definition;
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                var definition = reader.GetString(3);
+                var checkCondition = definition.Contains("CHECK", StringComparison.OrdinalIgnoreCase)
+                    ? definition[(definition.IndexOf("CHECK", StringComparison.OrdinalIgnoreCase) + 5)..].Trim()
+                    : definition;
 
-            var schemaName = reader.GetString(0);
-            var tableName = reader.GetString(1);
-            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, schemaName, tableName, cancellationToken);
+                checkRows.Add((reader.GetString(0), reader.GetString(1), reader.GetString(2), checkCondition));
+            }
+        }
 
+        foreach (var checkRow in checkRows)
+        {
+            var tableColumns = await LoadTableColumnNamesAsync(sqlConnection, checkRow.SchemaName, checkRow.TableName, cancellationToken);
             constraints.Add(new ConstraintModel
             {
                 Type = ConstraintType.Check,
-                Name = reader.GetString(2),
-                SchemaName = schemaName,
-                TableName = tableName,
-                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkCondition, tableColumns, DatabaseProviderType.PostgreSql),
-                CheckCondition = checkCondition,
+                Name = checkRow.Name,
+                SchemaName = checkRow.SchemaName,
+                TableName = checkRow.TableName,
+                Columns = CheckConstraintColumnExtractor.ExtractColumns(checkRow.Condition, tableColumns, DatabaseProviderType.PostgreSql),
+                CheckCondition = checkRow.Condition,
                 IsEnabled = true,
                 IsValidated = true
             });
