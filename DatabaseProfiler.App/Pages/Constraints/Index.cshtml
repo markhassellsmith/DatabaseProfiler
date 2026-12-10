@@ -87,8 +87,14 @@
     @* Primary Key Constraints *@
     @if (primaryKeyConstraints.Any())
     {
-        <h3 class="mt-4 mb-3">Primary Key Constraints (<span id="primaryKeyCount">@primaryKeyConstraints.Count</span>)</h3>
+        <h3 class="mt-4 mb-2 constraint-section-header">
+            <button class="constraint-section-toggle w-100 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#primaryKeyConstraintsCollapse" aria-expanded="false" aria-controls="primaryKeyConstraintsCollapse">
+                <span>Primary Key Constraints (<span id="primaryKeyCount">@primaryKeyConstraints.Count</span>)</span>
+                <span class="constraint-section-chevron" aria-hidden="true">&#9660;</span>
+            </button>
+        </h3>
 
+        <div id="primaryKeyConstraintsCollapse" class="collapse">
         <!-- Top scrollbar for primary keys -->
         <div class="table-scroll-top" id="scrollTopPrimaryKey">
             <div id="scrollTopPrimaryKeyInner"></div>
@@ -132,13 +138,20 @@
                 </tbody>
             </table>
         </div>
+        </div>
     }
 
     @* Foreign Key Constraints *@
     @if (foreignKeyConstraints.Any())
     {
-        <h3 class="mt-4 mb-3">Foreign Key Constraints (<span id="foreignKeyCount">@foreignKeyConstraints.Count</span>)</h3>
+        <h3 class="mt-4 mb-2 constraint-section-header">
+            <button class="constraint-section-toggle w-100 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#foreignKeyConstraintsCollapse" aria-expanded="false" aria-controls="foreignKeyConstraintsCollapse">
+                <span>Foreign Key Constraints (<span id="foreignKeyCount">@foreignKeyConstraints.Count</span>)</span>
+                <span class="constraint-section-chevron" aria-hidden="true">&#9660;</span>
+            </button>
+        </h3>
 
+        <div id="foreignKeyConstraintsCollapse" class="collapse">
         <!-- Top scrollbar for foreign keys -->
         <div class="table-scroll-top" id="scrollTopForeignKey">
             <div id="scrollTopForeignKeyInner"></div>
@@ -215,13 +228,20 @@
                 </tbody>
             </table>
         </div>
+        </div>
     }
 
     @* Unique Constraints *@
     @if (uniqueConstraints.Any())
     {
-        <h3 class="mt-4 mb-3">Unique Constraints (<span id="uniqueCount">@uniqueConstraints.Count</span>)</h3>
+        <h3 class="mt-4 mb-2 constraint-section-header">
+            <button class="constraint-section-toggle w-100 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#uniqueConstraintsCollapse" aria-expanded="false" aria-controls="uniqueConstraintsCollapse">
+                <span>Unique Constraints (<span id="uniqueCount">@uniqueConstraints.Count</span>)</span>
+                <span class="constraint-section-chevron" aria-hidden="true">&#9660;</span>
+            </button>
+        </h3>
 
+        <div id="uniqueConstraintsCollapse" class="collapse">
         <!-- Top scrollbar for unique -->
         <div class="table-scroll-top" id="scrollTopUnique">
             <div id="scrollTopUniqueInner"></div>
@@ -265,13 +285,20 @@
                 </tbody>
             </table>
         </div>
+        </div>
     }
 
     @* Check Constraints *@
     @if (checkConstraints.Any())
     {
-        <h3 class="mt-4 mb-3">Check Constraints (<span id="checkCount">@checkConstraints.Count</span>)</h3>
+        <h3 class="mt-4 mb-2 constraint-section-header">
+            <button class="constraint-section-toggle w-100 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#checkConstraintsCollapse" aria-expanded="false" aria-controls="checkConstraintsCollapse">
+                <span>Check Constraints (<span id="checkCount">@checkConstraints.Count</span>)</span>
+                <span class="constraint-section-chevron" aria-hidden="true">&#9660;</span>
+            </button>
+        </h3>
 
+        <div id="checkConstraintsCollapse" class="collapse">
         <!-- Top scrollbar for check -->
         <div class="table-scroll-top" id="scrollTopCheck">
             <div id="scrollTopCheckInner"></div>
@@ -326,13 +353,20 @@
                 </tbody>
             </table>
         </div>
+        </div>
     }
 
     @* Not Null Constraints *@
     @if (notNullConstraints.Any())
     {
-        <h3 class="mt-4 mb-3">Not Null Constraints (<span id="notNullCount">@notNullConstraints.Count</span>)</h3>
+        <h3 class="mt-4 mb-2 constraint-section-header">
+            <button class="constraint-section-toggle w-100 d-flex justify-content-between align-items-center" type="button" data-bs-toggle="collapse" data-bs-target="#notNullConstraintsCollapse" aria-expanded="false" aria-controls="notNullConstraintsCollapse">
+                <span>Not Null Constraints (<span id="notNullCount">@notNullConstraints.Count</span>)</span>
+                <span class="constraint-section-chevron" aria-hidden="true">&#9660;</span>
+            </button>
+        </h3>
 
+        <div id="notNullConstraintsCollapse" class="collapse">
         <!-- Top scrollbar for not null -->
         <div class="table-scroll-top" id="scrollTopNotNull">
             <div id="scrollTopNotNullInner"></div>
@@ -373,6 +407,7 @@
                     }
                 </tbody>
             </table>
+        </div>
         </div>
     }
 
@@ -430,6 +465,38 @@ else
         .table-scroll-top div {
             height: 1px;
         }
+
+        .constraint-section-header {
+            margin-bottom: 0.5rem;
+        }
+
+        .constraint-section-toggle {
+            min-height: 2.75rem;
+            padding: 0.55rem 0.75rem;
+            border: 1px solid var(--bs-border-color);
+            border-radius: 0.375rem;
+            background: var(--bs-tertiary-bg);
+            color: var(--bs-body-color);
+            font-size: 1rem;
+            font-weight: 600;
+            text-align: left;
+        }
+
+        .constraint-section-toggle:hover,
+        .constraint-section-toggle:focus {
+            background: var(--bs-secondary-bg);
+            color: var(--bs-body-color);
+        }
+
+        .constraint-section-chevron {
+            display: inline-block;
+            margin-left: 1rem;
+            transition: transform 0.2s ease;
+        }
+
+        .constraint-section-toggle[aria-expanded="true"] .constraint-section-chevron {
+            transform: rotate(-180deg);
+        }
     </style>
 
     <script>
@@ -449,6 +516,7 @@ else
 
             const tableIds = ['primaryKeyTable', 'foreignKeyTable', 'uniqueTable', 'checkTable', 'notNullTable'];
             const countIds = ['primaryKeyCount', 'foreignKeyCount', 'uniqueCount', 'checkCount', 'notNullCount'];
+            const collapseIds = ['primaryKeyConstraintsCollapse', 'foreignKeyConstraintsCollapse', 'uniqueConstraintsCollapse', 'checkConstraintsCollapse', 'notNullConstraintsCollapse'];
 
             function applyFilters() {
                 const filterText = (searchInput.value || '').trim().toLowerCase();
@@ -478,6 +546,16 @@ else
                     const countElement = document.getElementById(countIds[index]);
                     if (countElement) {
                         countElement.textContent = String(visibleCount);
+                    }
+
+                    const collapseElement = document.getElementById(collapseIds[index]);
+                    if (collapseElement && window.bootstrap && window.bootstrap.Collapse) {
+                        const collapse = window.bootstrap.Collapse.getOrCreateInstance(collapseElement, { toggle: false });
+                        if (hasSearch && visibleCount > 0) {
+                            collapse.show();
+                        } else {
+                            collapse.hide();
+                        }
                     }
 
                     totalVisibleCount += visibleCount;
