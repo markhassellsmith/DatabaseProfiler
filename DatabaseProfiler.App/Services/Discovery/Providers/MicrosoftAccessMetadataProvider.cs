@@ -187,6 +187,18 @@ public sealed class MicrosoftAccessMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Phase 2: Implement trigger discovery
+            return [];
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
 
     [SupportedOSPlatform("windows")]
     internal static async Task<OleDbConnection> OpenConnectionAsync(

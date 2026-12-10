@@ -96,11 +96,9 @@ public class IndexModel : PageModel
 
         try
         {
-            var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
-
             if (SupportsObjectSchemas)
             {
-                AvailableSchemas = SchemaDiscoveryService.CollectSchemaScopes(discovery);
+                AvailableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(connection, SelectedDatabaseName, cancellationToken);
                 SelectedSchemas = SchemaScopeCodec.ResolveSelection(
                     SelectedSchemas,
                     AvailableSchemas,
@@ -110,7 +108,21 @@ public class IndexModel : PageModel
                 HttpContext.Session.SetSchemaScopes(SelectedSchemas, AvailableSchemas);
                 SelectedSchemaScope = HttpContext.Session.GetConnection()?.SelectedSchemaScope;
                 connection.SelectedSchemaScope = SelectedSchemaScope;
-                ViewModel = ApplySchemaScopeFilter(discovery, SelectedSchemas);
+
+                var applyScopeToDiscovery = AvailableSchemas.Count > 0
+                    && SelectedSchemas.Length > 0
+                    && SelectedSchemas.Length < AvailableSchemas.Count;
+
+                var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(
+                    connection,
+                    SelectedDatabaseName,
+                    applyScopeToDiscovery ? SelectedSchemas : null,
+                    cancellationToken);
+
+                ViewModel = connection.ProviderType == DatabaseProviderType.SqlServer
+                    ? discovery
+                    : ApplySchemaScopeFilter(discovery, SelectedSchemas);
+
                 SchemaSelection = new SchemaSelectionViewModel
                 {
                     ProviderType = connection.ProviderType,
@@ -122,6 +134,7 @@ public class IndexModel : PageModel
             }
             else
             {
+                var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName, cancellationToken);
                 SelectedSchemaScope = null;
                 SelectedSchemas = [];
                 AvailableSchemas = [];
@@ -155,6 +168,9 @@ public class IndexModel : PageModel
         var functions = model.Functions.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
         var storedProcedures = model.StoredProcedures.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
         var userDefinedTypes = model.UserDefinedTypes.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var objectLevelTriggers = model.ObjectLevelTriggers.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var databaseLevelTriggers = model.DatabaseLevelTriggers.ToArray();
+        var serverLevelTriggers = model.ServerLevelTriggers.ToArray();
 
         return new SchemaBrowserViewModel
         {
@@ -174,6 +190,12 @@ public class IndexModel : PageModel
             ViewCount = views.Length,
             UserDefinedTypes = userDefinedTypes,
             UserDefinedTypeCount = userDefinedTypes.Length,
+            ObjectLevelTriggers = objectLevelTriggers,
+            ObjectLevelTriggerCount = objectLevelTriggers.Length,
+            DatabaseLevelTriggers = databaseLevelTriggers,
+            DatabaseLevelTriggerCount = databaseLevelTriggers.Length,
+            ServerLevelTriggers = serverLevelTriggers,
+            ServerLevelTriggerCount = serverLevelTriggers.Length,
             AccessForms = model.AccessForms,
             AccessReports = model.AccessReports
         };

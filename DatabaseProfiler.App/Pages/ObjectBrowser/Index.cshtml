@@ -405,6 +405,192 @@
             </div>
         </div>
     }
+
+    @* Object-Level Triggers *@
+    @if (Model.ViewModel.ObjectLevelTriggerCount > 0)
+    {
+        <div class="accordion-item schema-browser-panel" id="schema-object-level-triggers-panel">
+            <h2 class="accordion-header" id="schema-object-level-triggers-heading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-object-level-triggers-collapse" aria-expanded="false" aria-controls="schema-object-level-triggers-collapse">
+                    Object-Level Triggers (<span id="objectLevelTriggersCount">@Model.ViewModel.ObjectLevelTriggerCount</span>)
+                </button>
+            </h2>
+            <div id="schema-object-level-triggers-collapse" class="accordion-collapse collapse" aria-labelledby="schema-object-level-triggers-heading" data-bs-parent="#schema-browser-accordion">
+                <div class="accordion-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
+                            <thead>
+                                <tr>
+                                    <th>Schema</th>
+                                    <th>Table</th>
+                                    <th>Trigger Name</th>
+                                    <th>Event</th>
+                                    <th>Timing</th>
+                                    <th>Level</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var trigger in Model.ViewModel.ObjectLevelTriggers)
+                                {
+                                    <tr>
+                                        <td>@(string.IsNullOrEmpty(trigger.SchemaName) ? "-" : trigger.SchemaName)</td>
+                                        <td>@(string.IsNullOrEmpty(trigger.TableName) ? "-" : trigger.TableName)</td>
+                                        <td>
+                                            <a asp-page="/ScriptBrowser/Index"
+                                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                               asp-route-SelectedObjectKind="Trigger"
+                                               asp-route-SelectedObjectSchemaName="@trigger.SchemaName"
+                                               asp-route-SelectedObjectName="@trigger.Name"
+                                               class="schema-browser-object-link">
+                                                @(string.IsNullOrWhiteSpace(trigger.TableName)
+                                                    ? trigger.Name
+                                                    : $"{trigger.TableName}.{trigger.Name}")
+                                            </a>
+                                        </td>
+                                        <td>@trigger.TriggerEvent</td>
+                                        <td>@trigger.TriggerTiming</td>
+                                        <td><span class="badge bg-primary">@trigger.TriggerLevel</span></td>
+                                        <td>
+                                            @if (trigger.IsEnabled)
+                                            {
+                                                <span class="badge bg-success">Enabled</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">Disabled</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @* Database-Level Triggers *@
+    @if (Model.ViewModel.DatabaseLevelTriggerCount > 0)
+    {
+        <div class="accordion-item schema-browser-panel" id="schema-database-level-triggers-panel">
+            <h2 class="accordion-header" id="schema-database-level-triggers-heading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-database-level-triggers-collapse" aria-expanded="false" aria-controls="schema-database-level-triggers-collapse">
+                    Database-Level Triggers (<span id="databaseLevelTriggersCount">@Model.ViewModel.DatabaseLevelTriggerCount</span>)
+                </button>
+            </h2>
+            <div id="schema-database-level-triggers-collapse" class="accordion-collapse collapse" aria-labelledby="schema-database-level-triggers-heading" data-bs-parent="#schema-browser-accordion">
+                <div class="accordion-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
+                            <thead>
+                                <tr>
+                                    <th>Trigger Name</th>
+                                    <th>Event</th>
+                                    <th>Timing</th>
+                                    <th>Level</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var trigger in Model.ViewModel.DatabaseLevelTriggers)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a asp-page="/ScriptBrowser/Index"
+                                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                               asp-route-SelectedObjectKind="Trigger"
+                                               asp-route-SelectedObjectSchemaName="@trigger.SchemaName"
+                                               asp-route-SelectedObjectName="@trigger.Name"
+                                               class="schema-browser-object-link">
+                                                @trigger.Name
+                                            </a>
+                                        </td>
+                                        <td>@trigger.TriggerEvent</td>
+                                        <td>@trigger.TriggerTiming</td>
+                                        <td><span class="badge bg-info">Database</span></td>
+                                        <td>
+                                            @if (trigger.IsEnabled)
+                                            {
+                                                <span class="badge bg-success">Enabled</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">Disabled</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @* Server-Level Triggers *@
+    @if (Model.ViewModel.ServerLevelTriggerCount > 0)
+    {
+        <div class="accordion-item schema-browser-panel" id="schema-server-level-triggers-panel">
+            <h2 class="accordion-header" id="schema-server-level-triggers-heading">
+                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#schema-server-level-triggers-collapse" aria-expanded="false" aria-controls="schema-server-level-triggers-collapse">
+                    Server-Level Triggers (<span id="serverLevelTriggersCount">@Model.ViewModel.ServerLevelTriggerCount</span>)
+                </button>
+            </h2>
+            <div id="schema-server-level-triggers-collapse" class="accordion-collapse collapse" aria-labelledby="schema-server-level-triggers-heading" data-bs-parent="#schema-browser-accordion">
+                <div class="accordion-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover mb-0 align-middle object-browser-table">
+                            <thead>
+                                <tr>
+                                    <th>Trigger Name</th>
+                                    <th>Event</th>
+                                    <th>Timing</th>
+                                    <th>Level</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var trigger in Model.ViewModel.ServerLevelTriggers)
+                                {
+                                    <tr>
+                                        <td>
+                                            <a asp-page="/ScriptBrowser/Index"
+                                               asp-route-SelectedDatabaseName="@Model.ViewModel.DatabaseName"
+                                               asp-route-SelectedSchemaScope="@Model.SelectedSchemaScope"
+                                               asp-route-SelectedObjectKind="Trigger"
+                                               asp-route-SelectedObjectSchemaName="@trigger.SchemaName"
+                                               asp-route-SelectedObjectName="@trigger.Name"
+                                               class="schema-browser-object-link">
+                                                @trigger.Name
+                                            </a>
+                                        </td>
+                                        <td>@trigger.TriggerEvent</td>
+                                        <td>@trigger.TriggerTiming</td>
+                                        <td><span class="badge bg-warning">Server</span></td>
+                                        <td>
+                                            @if (trigger.IsEnabled)
+                                            {
+                                                <span class="badge bg-success">Enabled</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">Disabled</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
 </div>
 
 @section Scripts {
@@ -472,6 +658,21 @@
                     rowSelector: '#schema-user-defined-types-collapse tbody tr',
                     objectTextSelector: '.schema-browser-object-link',
                     countElementId: 'userDefinedTypesCount'
+                },
+                {
+                    rowSelector: '#schema-object-level-triggers-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'objectLevelTriggersCount'
+                },
+                {
+                    rowSelector: '#schema-database-level-triggers-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'databaseLevelTriggersCount'
+                },
+                {
+                    rowSelector: '#schema-server-level-triggers-collapse tbody tr',
+                    objectTextSelector: '.schema-browser-object-link',
+                    countElementId: 'serverLevelTriggersCount'
                 }
             ];
 

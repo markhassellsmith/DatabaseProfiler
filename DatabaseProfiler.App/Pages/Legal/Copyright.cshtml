@@ -1,0 +1,214 @@
+@page
+@model DatabaseProfiler.App.Pages.Legal.CopyrightModel
+@{
+    ViewData["Title"] = "Copyright & Usage Conditions";
+}
+
+<div class="container my-5">
+    <div class="row">
+        <div class="col-md-10 offset-md-1">
+
+            <h1 class="mb-4">Copyright & Usage Conditions</h1>
+            <p class="text-muted"><small>Last Updated: @DateTime.Now.ToString("MMMM d, yyyy")</small></p>
+
+            <hr class="my-4" />
+
+            <!-- Ownership Section -->
+            <section class="mb-5">
+                <h2>Ownership</h2>
+                <p>
+                    @Model.ApplicationName and its associated documentation are owned and maintained by 
+                    <strong>@Model.OrganizationName</strong>.
+                </p>
+                <p class="text-muted">
+                    &copy; @Model.CopyrightYear @Model.OrganizationName. All rights reserved where not otherwise specified.
+                </p>
+            </section>
+
+            <!-- License Section -->
+            <section class="mb-5">
+                <h2>License</h2>
+                <p>
+                    This application is distributed under the <strong>@Model.LicenseType</strong>.
+                </p>
+                <p>
+                    <a href="@Model.LicenseUrl" target="_blank" class="btn btn-outline-primary btn-sm">
+                        View Full License Text <i class="fa fa-external-link"></i>
+                    </a>
+                </p>
+            </section>
+
+            <!-- Quick Reference -->
+            <section class="mb-5">
+                <h2>Quick Usage Rights</h2>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <h5 class="text-success mb-3">✅ You Can</h5>
+                        <ul class="list-unstyled">
+                            <li><i class="fa fa-check text-success"></i> Use this application for personal purposes</li>
+                            <li><i class="fa fa-check text-success"></i> Use this application for commercial purposes</li>
+                            <li><i class="fa fa-check text-success"></i> Modify the application for your own use</li>
+                            <li><i class="fa fa-check text-success"></i> Share/distribute the application</li>
+                            <li><i class="fa fa-check text-success"></i> Create derivative works</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <h5 class="text-danger mb-3">❌ You Cannot (unless licensed)</h5>
+                        <ul class="list-unstyled">
+                            <li><i class="fa fa-times text-danger"></i> Claim ownership of the original work</li>
+                            <li><i class="fa fa-times text-danger"></i> Remove copyright notices and license text</li>
+                            <li><i class="fa fa-times text-danger"></i> Use it without following license terms</li>
+                            <li><i class="fa fa-times text-danger"></i> Hold creator liable for issues</li>
+                            <li><i class="fa fa-times text-danger"></i> Use it for illegal/harmful purposes</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Key Conditions -->
+            <section class="mb-5">
+                <h2>Key Conditions</h2>
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <tbody>
+                            <tr>
+                                <td class="fw-bold">Attribution Required</td>
+                                <td><span class="badge bg-info">Yes</span> Credit original creator in your work</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Commercial Use</td>
+                                <td><span class="badge bg-success">Allowed</span> You can use for business purposes</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Modifications</td>
+                                <td><span class="badge bg-success">Allowed</span> You can modify for your needs</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Distribution</td>
+                                <td><span class="badge bg-success">Allowed</span> You can share with others</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Source Code</td>
+                                <td><span class="badge bg-primary">Public</span> Available on GitHub</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Warranty</td>
+                                <td><span class="badge bg-warning">None</span> Provided "AS-IS" with no warranties</td>
+                            </tr>
+                            <tr>
+                                <td class="fw-bold">Liability</td>
+                                <td><span class="badge bg-warning">Limited</span> No liability for damages or issues</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Support -->
+            <section class="mb-5">
+                <h2>Support & Maintenance</h2>
+                <ul class="list-unstyled">
+                    <li><strong>Support Level:</strong> Community support (best effort)</li>
+                    <li><strong>Bug Reports:</strong> GitHub Issues or contact@yourapp.com</li>
+                    <li><strong>Feature Requests:</strong> GitHub Discussions</li>
+                    <li><strong>Security Issues:</strong> security@yourapp.com (do not post publicly)</li>
+                </ul>
+            </section>
+
+            <!-- Acceptable Use -->
+            <section class="mb-5">
+                <h2>Acceptable Use</h2>
+                <p>This application should <strong>NOT</strong> be used for:</p>
+                <ul>
+                    <li>❌ Illegal activities or law violations</li>
+                    <li>❌ Harassment, abuse, or harm to others</li>
+                    <li>❌ Malware, viruses, or malicious code</li>
+                    <li>❌ Circumventing security or access controls</li>
+                    <li>❌ Privacy violations or unauthorized data collection</li>
+                    <li>❌ Violating intellectual property rights</li>
+                </ul>
+                <div class="alert alert-warning mt-3">
+                    <strong>⚠️ Note:</strong> Violations may result in termination of access and legal action.
+                </div>
+            </section>
+
+            <!-- Third-Party Components -->
+            <section class="mb-5">
+                <h2>Third-Party Components</h2>
+                <p>
+                    This application includes third-party libraries and frameworks with their own licenses.
+                    You must comply with all third-party license terms when using this application.
+                </p>
+                <p>
+                    <a href="~/path-to-dependencies-or-license-file" class="btn btn-outline-secondary btn-sm">
+                        View All Dependencies <i class="fa fa-list"></i>
+                    </a>
+                </p>
+            </section>
+
+            <!-- Contact -->
+            <section class="mb-5">
+                <h2>Questions or Permissions?</h2>
+                <p>Need clarification or special permissions? We're happy to help:</p>
+                <ul class="list-unstyled">
+                    <li>📧 <strong>Email:</strong> <a href="mailto:contact@yourapp.com">contact@yourapp.com</a></li>
+                    <li>💬 <strong>GitHub Issues:</strong> <a href="https://github.com/yourorg/yourapp/issues" target="_blank">Create an issue</a></li>
+                    <li>⚖️ <strong>Legal Questions:</strong> <a href="mailto:legal@yourapp.com">legal@yourapp.com</a></li>
+                </ul>
+            </section>
+
+            <!-- Plain English Summary -->
+            <section class="mb-5">
+                <h2>In Plain English</h2>
+                <div class="alert alert-info">
+                    <p>
+                        <strong>@Model.ApplicationName</strong> is free for you to use, modify, and share, 
+                        including for commercial purposes. We ask that you give credit to @Model.OrganizationName 
+                        and don't remove our copyright notice. We provide this application "as-is" with no warranties 
+                        or liability for issues that may arise.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Version Info -->
+            <section class="mb-5 pb-5">
+                <div class="card bg-light">
+                    <div class="card-body">
+                        <h6 class="card-title">Application Information</h6>
+                        <dl class="row mb-0">
+                            <dt class="col-sm-4">Application:</dt>
+                            <dd class="col-sm-8">@Model.ApplicationName</dd>
+
+                            <dt class="col-sm-4">Version:</dt>
+                            <dd class="col-sm-8">@Model.ApplicationVersion</dd>
+
+                            <dt class="col-sm-4">Copyright:</dt>
+                            <dd class="col-sm-8">&copy; @Model.CopyrightYear @Model.OrganizationName</dd>
+
+                            <dt class="col-sm-4">License:</dt>
+                            <dd class="col-sm-8">
+                                <a href="@Model.LicenseUrl" target="_blank">@Model.LicenseType</a>
+                            </dd>
+                        </dl>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </div>
+</div>
+
+<style>
+    .container { max-width: 900px; }
+    section { scroll-margin-top: 100px; }
+    h2 { 
+        border-bottom: 2px solid #f0f0f0;
+        padding-bottom: 0.5rem;
+        margin-top: 2rem;
+        margin-bottom: 1rem;
+    }
+    .table { margin: 0; }
+    ul li { margin-bottom: 0.5rem; }
+    .alert { margin: 1rem 0; }
+</style>

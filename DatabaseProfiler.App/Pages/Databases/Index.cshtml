@@ -16,6 +16,12 @@
         }
     </div>
 }
+else if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+{
+    <div class="alert alert-info" role="alert">
+        @Model.StatusMessage
+    </div>
+}
 
 <div class="row">
     <div class="col-md-8">

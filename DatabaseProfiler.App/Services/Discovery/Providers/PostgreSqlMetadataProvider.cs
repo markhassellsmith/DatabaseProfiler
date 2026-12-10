@@ -125,6 +125,8 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
                 ORDER BY ns.nspname, p.proname;
                 """, cancellationToken);
 
+            var objectLevelTriggers = await LoadTriggersAsync(sqlConnection, cancellationToken);
+
             return new SchemaBrowserViewModel
             {
                 ServerName = connection.ServerName,
@@ -138,7 +140,13 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
                 StoredProcedureCount = procedures.Count,
                 StoredProcedures = procedures,
                 UserDefinedTypeCount = 0,
-                UserDefinedTypes = []
+                UserDefinedTypes = [],
+                ObjectLevelTriggerCount = objectLevelTriggers.Count,
+                ObjectLevelTriggers = objectLevelTriggers,
+                DatabaseLevelTriggerCount = 0,
+                DatabaseLevelTriggers = [],
+                ServerLevelTriggerCount = 0,
+                ServerLevelTriggers = []
             };
         }
         catch (NpgsqlException ex)
@@ -175,6 +183,11 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
                 return await LoadRoutineScriptAsync(sqlConnection, objectSchemaName, objectName, "p", cancellationToken);
             }
 
+            if (objectKind.Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+            {
+                return await LoadTriggerScriptAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
+            }
+
             return null;
         }
         catch (NpgsqlException ex)
@@ -204,6 +217,20 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
         catch (NpgsqlException ex)
         {
             throw new DatabaseMetadataProviderException("Constraint discovery failed.", ex);
+        }
+    }
+
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var sqlConnection = new NpgsqlConnection(BuildConnectionString(connection, databaseName));
+            await sqlConnection.OpenAsync(cancellationToken);
+            return await LoadTriggersAsync(sqlConnection, cancellationToken);
+        }
+        catch (NpgsqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
         }
     }
 
@@ -262,6 +289,90 @@ public sealed class PostgreSqlMetadataProvider : IDatabaseMetadataProvider
         return string.IsNullOrWhiteSpace(routineDefinition)
             ? null
             : routineDefinition;
+    }
+
+    private static async Task<IReadOnlyList<SchemaTriggerModel>> LoadTriggersAsync(
+        NpgsqlConnection sqlConnection,
+        CancellationToken cancellationToken)
+    {
+        var triggers = new List<SchemaTriggerModel>();
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                ns.nspname AS schema_name,
+                cls.relname AS table_name,
+                trg.tgname AS trigger_name,
+                CONCAT_WS(', ',
+                    CASE WHEN (trg.tgtype & 4) <> 0 THEN 'INSERT' END,
+                    CASE WHEN (trg.tgtype & 8) <> 0 THEN 'DELETE' END,
+                    CASE WHEN (trg.tgtype & 16) <> 0 THEN 'UPDATE' END,
+                    CASE WHEN (trg.tgtype & 32) <> 0 THEN 'TRUNCATE' END
+                ) AS trigger_event,
+                CASE
+                    WHEN (trg.tgtype & 64) <> 0 THEN 'INSTEAD OF'
+                    WHEN (trg.tgtype & 2) <> 0 THEN 'BEFORE'
+                    ELSE 'AFTER'
+                END AS trigger_timing,
+                CASE WHEN trg.tgenabled = 'D' THEN FALSE ELSE TRUE END AS is_enabled
+            FROM pg_trigger trg
+            INNER JOIN pg_class cls ON cls.oid = trg.tgrelid
+            INNER JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+            WHERE NOT trg.tgisinternal
+              AND ns.nspname NOT IN ('information_schema', 'pg_catalog')
+              AND ns.nspname NOT LIKE 'pg_toast%'
+            ORDER BY ns.nspname, cls.relname, trg.tgname;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            triggers.Add(new SchemaTriggerModel
+            {
+                SchemaName = reader.GetString(0),
+                TableName = reader.GetString(1),
+                Name = reader.GetString(2),
+                TriggerEvent = reader.IsDBNull(3) ? null : reader.GetString(3),
+                TriggerTiming = reader.IsDBNull(4) ? null : reader.GetString(4),
+                IsEnabled = reader.GetBoolean(5),
+                TriggerScope = "Object"
+            });
+        }
+
+        return triggers;
+    }
+
+    private static async Task<string?> LoadTriggerScriptAsync(
+        NpgsqlConnection sqlConnection,
+        string schemaName,
+        string triggerName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT pg_get_triggerdef(trg.oid, TRUE)
+            FROM pg_trigger trg
+            INNER JOIN pg_class cls ON cls.oid = trg.tgrelid
+            INNER JOIN pg_namespace ns ON ns.oid = cls.relnamespace
+            WHERE NOT trg.tgisinternal
+              AND ns.nspname = @SchemaName
+              AND trg.tgname = @TriggerName
+            ORDER BY cls.relname
+            LIMIT 1;
+            """;
+
+        command.Parameters.AddWithValue("@SchemaName", schemaName);
+        command.Parameters.AddWithValue("@TriggerName", triggerName);
+
+        var triggerDefinition = await command.ExecuteScalarAsync(cancellationToken) as string;
+        if (string.IsNullOrWhiteSpace(triggerDefinition))
+        {
+            return null;
+        }
+
+        return triggerDefinition.TrimEnd().EndsWith(";", StringComparison.Ordinal)
+            ? triggerDefinition
+            : triggerDefinition + ";";
     }
 
     private static string QuoteIdentifier(string identifier)

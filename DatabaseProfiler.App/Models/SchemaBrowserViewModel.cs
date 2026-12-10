@@ -49,6 +49,18 @@ public sealed class SchemaBrowserViewModel
     public IReadOnlyList<SchemaObjectEntryModel> AccessForms { get; set; } = [];
 
     public IReadOnlyList<SchemaObjectEntryModel> AccessReports { get; set; } = [];
+
+    public IReadOnlyList<SchemaTriggerModel> ObjectLevelTriggers { get; set; } = [];
+
+    public int ObjectLevelTriggerCount { get; set; }
+
+    public IReadOnlyList<SchemaTriggerModel> DatabaseLevelTriggers { get; set; } = [];
+
+    public int DatabaseLevelTriggerCount { get; set; }
+
+    public IReadOnlyList<SchemaTriggerModel> ServerLevelTriggers { get; set; } = [];
+
+    public int ServerLevelTriggerCount { get; set; }
 }
 
 public sealed class SchemaColumnModel

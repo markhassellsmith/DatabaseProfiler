@@ -240,6 +240,9 @@ public sealed class ConnectionsPageTests
 
         public Task<ConstraintBrowserViewModel> DiscoverConstraintsAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
             => Task.FromResult(new ConstraintBrowserViewModel());
+
+        public Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<SchemaTriggerModel>>([]);
     }
 
     private sealed class TestWebHostEnvironment : IWebHostEnvironment

@@ -202,6 +202,19 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Phase 2: Implement trigger discovery
+            return [];
+        }
+        catch (MySqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
+
     private static async Task<string?> LoadViewScriptAsync(
         MySqlConnection sqlConnection,
         string schemaName,

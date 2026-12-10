@@ -48,6 +48,41 @@ public class IndexModel : PageModel
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
         await LoadDatabasesAsync(cancellationToken);
+
+        var connection = HttpContext.Session.GetConnection();
+        if (connection is null)
+        {
+            return;
+        }
+
+        SelectedDatabaseName = HttpContext.Session.ResolveDatabaseName(SelectedDatabaseName);
+        if (string.IsNullOrWhiteSpace(SelectedDatabaseName))
+        {
+            return;
+        }
+
+        SupportsObjectSchemas = DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
+        if (!SupportsObjectSchemas)
+        {
+            return;
+        }
+
+        var schemasLoaded = await LoadSchemasAsync(connection, cancellationToken);
+        if (!schemasLoaded || AvailableSchemas.Count == 0)
+        {
+            return;
+        }
+
+        ShowSchemaSelection = true;
+        SelectedSchemas = connection.SchemaScopeIsInitialized
+            ? SchemaScopeCodec.ResolveSelection(
+                Array.Empty<string>(),
+                AvailableSchemas,
+                connection.SelectedSchemaScope,
+                selectionWasSubmitted: false).ToArray()
+            : AvailableSchemas.ToArray();
+        BuildSchemaSelection(connection.ProviderType);
+        StatusMessage = "Choose one or more schemas, then apply the selection to continue.";
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
@@ -67,6 +102,7 @@ public class IndexModel : PageModel
         }
 
         HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);
+        connection = HttpContext.Session.GetConnection() ?? connection;
         SupportsObjectSchemas = DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
         if (!SupportsObjectSchemas)
         {
@@ -74,7 +110,18 @@ public class IndexModel : PageModel
             return RedirectToPage("/ObjectBrowser/Index", new { selectedDatabaseName = SelectedDatabaseName });
         }
 
-        await LoadSchemasAsync(connection, cancellationToken);
+        var schemasLoaded = await LoadSchemasAsync(connection, cancellationToken);
+        if (!schemasLoaded)
+        {
+            return Page();
+        }
+
+        if (AvailableSchemas.Count == 0)
+        {
+            StatusMessage = $"No schemas were discovered in {SelectedDatabaseName}.";
+            return Page();
+        }
+
         ShowSchemaSelection = true;
         SelectedSchemas = connection.SchemaScopeIsInitialized
             ? SchemaScopeCodec.ResolveSelection(
@@ -100,14 +147,25 @@ public class IndexModel : PageModel
         }
 
         HttpContext.Session.SetDatabaseSelection(SelectedDatabaseName);
+        connection = HttpContext.Session.GetConnection() ?? connection;
         SupportsObjectSchemas = DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
-        await LoadSchemasAsync(connection, cancellationToken);
-        BuildSchemaSelection(connection.ProviderType);
 
-        var validSchemas = SelectedSchemas
-            .Where(schema => AvailableSchemas.Contains(schema, StringComparer.OrdinalIgnoreCase))
-            .ToArray();
-        HttpContext.Session.SetSchemaScopes(validSchemas, AvailableSchemas);
+        if (SupportsObjectSchemas)
+        {
+            var schemasLoaded = await LoadSchemasAsync(connection, cancellationToken);
+            if (!schemasLoaded)
+            {
+                ShowSchemaSelection = true;
+                BuildSchemaSelection(connection.ProviderType);
+                return Page();
+            }
+
+            var validSchemas = SelectedSchemas
+                .Where(schema => AvailableSchemas.Contains(schema, StringComparer.OrdinalIgnoreCase))
+                .ToArray();
+            HttpContext.Session.SetSchemaScopes(validSchemas, AvailableSchemas);
+        }
+
         return RedirectToPage("/ObjectBrowser/Index", new { selectedDatabaseName = SelectedDatabaseName });
     }
 
@@ -182,22 +240,33 @@ public class IndexModel : PageModel
         }
     }
 
-    private async Task LoadSchemasAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)
+    private async Task<bool> LoadSchemasAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)
     {
         try
         {
-            var discovery = await _schemaDiscoveryService.DiscoverObjectBrowserAsync(connection, SelectedDatabaseName!, cancellationToken);
-            AvailableSchemas = SchemaDiscoveryService.CollectSchemaScopes(discovery);
+            AvailableSchemas = await _schemaDiscoveryService.DiscoverSchemaScopesAsync(connection, SelectedDatabaseName!, cancellationToken);
+            return true;
         }
         catch (DatabaseMetadataProviderException ex)
         {
             AvailableSchemas = [];
-            StatusMessage = ex.Message;
+            StatusMessage = $"Error loading schemas: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine($"DatabaseMetadataProviderException in LoadSchemasAsync: {ex}");
+            return false;
         }
         catch (InvalidOperationException ex)
         {
             AvailableSchemas = [];
-            StatusMessage = ex.Message;
+            StatusMessage = $"Error loading schemas: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine($"InvalidOperationException in LoadSchemasAsync: {ex}");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            AvailableSchemas = [];
+            StatusMessage = $"Unexpected error loading schemas: {ex.Message}";
+            System.Diagnostics.Debug.WriteLine($"Unexpected exception in LoadSchemasAsync: {ex}");
+            return false;
         }
     }
 

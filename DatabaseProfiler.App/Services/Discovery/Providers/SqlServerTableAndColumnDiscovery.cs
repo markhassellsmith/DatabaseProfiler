@@ -136,7 +136,8 @@ internal static class SqlServerTableAndColumnDiscovery
     public static async Task<List<SchemaTableModel>> LoadTablesAsync(
         ConnectionSessionModel connection,
         string databaseName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<string>? selectedSchemas = null)
     {
         var tables = new List<SchemaTableModel>();
         var connectionString = connection.BuildConnectionString(databaseName);
@@ -145,7 +146,8 @@ internal static class SqlServerTableAndColumnDiscovery
         await sqlConnection.OpenAsync(cancellationToken);
 
         await using var command = sqlConnection.CreateCommand();
-        command.CommandText = """
+        var schemaScopeFilter = AddSchemaScopeParameters(command, selectedSchemas, "TableSchemaScope");
+        command.CommandText = $"""
             SELECT
                 s.name AS SchemaName,
                 t.name AS TableName,
@@ -164,6 +166,7 @@ internal static class SqlServerTableAndColumnDiscovery
                 ) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS HasPrimaryKey
             FROM sys.tables t
             INNER JOIN sys.schemas s ON s.schema_id = t.schema_id
+            WHERE 1 = 1{schemaScopeFilter}
             ORDER BY s.name, t.name;
             """;
 
@@ -183,6 +186,55 @@ internal static class SqlServerTableAndColumnDiscovery
         return tables.OrderBy(table => table.SchemaName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(table => table.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    public static async Task<IReadOnlyList<string>> LoadSchemaScopesAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        CancellationToken cancellationToken)
+    {
+        var schemas = new List<string>();
+        var connectionString = connection.BuildConnectionString(databaseName);
+
+        await using var sqlConnection = new SqlConnection(connectionString);
+        await sqlConnection.OpenAsync(cancellationToken);
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT s.name AS SchemaName
+            FROM sys.schemas s
+            WHERE EXISTS (
+                    SELECT 1
+                    FROM sys.tables t
+                    WHERE t.schema_id = s.schema_id
+                )
+               OR EXISTS (
+                    SELECT 1
+                    FROM sys.views v
+                    WHERE v.schema_id = s.schema_id
+                )
+               OR EXISTS (
+                    SELECT 1
+                    FROM sys.objects o
+                    WHERE o.schema_id = s.schema_id
+                      AND o.type IN ('P', 'FN', 'IF', 'TF')
+                )
+               OR EXISTS (
+                    SELECT 1
+                    FROM sys.types ty
+                    WHERE ty.schema_id = s.schema_id
+                      AND ty.is_user_defined = 1
+                )
+            ORDER BY s.name;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            schemas.Add(reader.GetString(reader.GetOrdinal("SchemaName")));
+        }
+
+        return schemas;
     }
 
     private static string GetMetadata(SqlDataReader reader, int columnIdOrdinal, int isPrimaryKeyOrdinal, int isIndexedOrdinal)
@@ -264,6 +316,35 @@ internal static class SqlServerTableAndColumnDiscovery
             || dataType.Equals("nvarchar", StringComparison.OrdinalIgnoreCase)
             || dataType.Equals("binary", StringComparison.OrdinalIgnoreCase)
             || dataType.Equals("varbinary", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string AddSchemaScopeParameters(SqlCommand command, IReadOnlyCollection<string>? selectedSchemas, string parameterPrefix)
+    {
+        if (selectedSchemas is null || selectedSchemas.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        var normalizedSchemas = selectedSchemas
+            .Where(schema => !string.IsNullOrWhiteSpace(schema))
+            .Select(schema => schema.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (normalizedSchemas.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        var parameters = new List<string>(normalizedSchemas.Length);
+        for (var index = 0; index < normalizedSchemas.Length; index++)
+        {
+            var parameterName = $"@{parameterPrefix}{index}";
+            parameters.Add(parameterName);
+            command.Parameters.Add(new SqlParameter(parameterName, System.Data.SqlDbType.NVarChar, 128) { Value = normalizedSchemas[index] });
+        }
+
+        return $" AND s.name IN ({string.Join(", ", parameters)})";
     }
 
     private static bool IsUnicodeCharacterType(string dataType)

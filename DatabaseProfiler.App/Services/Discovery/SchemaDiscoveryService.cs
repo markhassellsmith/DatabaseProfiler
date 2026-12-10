@@ -4,6 +4,7 @@ using DatabaseProfiler.App.Models;
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Scripting;
+using Microsoft.Data.SqlClient;
 
 namespace DatabaseProfiler.App.Services.Discovery;
 
@@ -58,11 +59,71 @@ public sealed class SchemaDiscoveryService
         return await provider.DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
     }
 
+    public async Task<SchemaBrowserViewModel> DiscoverObjectBrowserAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        IReadOnlyCollection<string>? selectedSchemas,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        if (string.IsNullOrWhiteSpace(connection.ServerName))
+        {
+            throw new InvalidOperationException("A server name is required before schema discovery can run.");
+        }
+
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("A database name is required before schema discovery can run.");
+        }
+
+        if (selectedSchemas is null || selectedSchemas.Count == 0)
+        {
+            return await DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
+        }
+
+        if (connection.ProviderType != DatabaseProviderType.SqlServer)
+        {
+            var discovered = await DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
+            return ApplySchemaScopeFilter(discovered, selectedSchemas);
+        }
+
+        try
+        {
+            return await SqlServerObjectAndScriptDiscovery.DiscoverObjectBrowserAsync(
+                connection,
+                databaseName,
+                selectedSchemas,
+                cancellationToken);
+        }
+        catch (SqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Object discovery failed.", ex);
+        }
+    }
+
     public async Task<IReadOnlyList<string>> DiscoverSchemaScopesAsync(
         ConnectionSessionModel connection,
         string databaseName,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(connection);
+
+        if (string.IsNullOrWhiteSpace(connection.ServerName))
+        {
+            throw new InvalidOperationException("A server name is required before schema discovery can run.");
+        }
+
+        if (string.IsNullOrWhiteSpace(databaseName))
+        {
+            throw new InvalidOperationException("A database name is required before schema discovery can run.");
+        }
+
+        if (connection.ProviderType == DatabaseProviderType.SqlServer)
+        {
+            return await SqlServerTableAndColumnDiscovery.LoadSchemaScopesAsync(connection, databaseName, cancellationToken);
+        }
+
         var browser = await DiscoverObjectBrowserAsync(connection, databaseName, cancellationToken);
         return CollectSchemaScopes(browser);
     }
@@ -78,6 +139,45 @@ public sealed class SchemaDiscoveryService
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(schema => schema, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    private static SchemaBrowserViewModel ApplySchemaScopeFilter(SchemaBrowserViewModel model, IReadOnlyCollection<string> selectedScopes)
+    {
+        var selectedSchemaSet = new HashSet<string>(selectedScopes, StringComparer.OrdinalIgnoreCase);
+        var tables = model.Tables.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var views = model.Views.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var functions = model.Functions.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var storedProcedures = model.StoredProcedures.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var userDefinedTypes = model.UserDefinedTypes.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+        var objectLevelTriggers = model.ObjectLevelTriggers.Where(item => selectedSchemaSet.Contains(item.SchemaName)).ToArray();
+
+        return new SchemaBrowserViewModel
+        {
+            ServerName = model.ServerName,
+            DatabaseName = model.DatabaseName,
+            ColumnCount = model.ColumnCount,
+            SelectedTableSchemaName = model.SelectedTableSchemaName,
+            SelectedTableName = model.SelectedTableName,
+            FunctionCount = functions.Length,
+            StoredProcedureCount = storedProcedures.Length,
+            TableCount = tables.Length,
+            Columns = model.Columns,
+            Functions = functions,
+            StoredProcedures = storedProcedures,
+            Tables = tables,
+            Views = views,
+            ViewCount = views.Length,
+            UserDefinedTypes = userDefinedTypes,
+            UserDefinedTypeCount = userDefinedTypes.Length,
+            ObjectLevelTriggers = objectLevelTriggers,
+            ObjectLevelTriggerCount = objectLevelTriggers.Length,
+            DatabaseLevelTriggers = model.DatabaseLevelTriggers,
+            DatabaseLevelTriggerCount = model.DatabaseLevelTriggerCount,
+            ServerLevelTriggers = model.ServerLevelTriggers,
+            ServerLevelTriggerCount = model.ServerLevelTriggerCount,
+            AccessForms = model.AccessForms,
+            AccessReports = model.AccessReports
+        };
     }
 
     public async Task<SchemaBrowserViewModel> DiscoverColumnBrowserAsync(

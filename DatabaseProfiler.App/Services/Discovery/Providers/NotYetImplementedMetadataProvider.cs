@@ -58,6 +58,19 @@ public sealed class NotYetImplementedMetadataProvider : IDatabaseMetadataProvide
         throw CreateNotAvailableException();
     }
 
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Phase 2: Implement trigger discovery
+            return [];
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
+
     private DatabaseMetadataProviderException CreateNotAvailableException()
     {
         var providerName = DatabaseProviderCapabilities.GetDisplayName(ProviderType);

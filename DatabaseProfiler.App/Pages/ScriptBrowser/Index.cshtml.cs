@@ -110,7 +110,10 @@ public class IndexModel : PageModel
                 || scriptDialect != ScriptDialectOption.UseCurrentlySelectedProvider
                     && GetProviderForOption(scriptDialect) != connection.ProviderType);
         IsAccessProvider = connection?.ProviderType == DatabaseProviderType.MicrosoftAccess;
-        RequiresObjectSchema = connection is not null && DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType);
+        RequiresObjectSchema = connection is not null
+            && DatabaseProviderCapabilities.SupportsObjectSchemas(connection.ProviderType)
+            && (!string.Equals(SelectedObjectKind, "Trigger", StringComparison.OrdinalIgnoreCase)
+                || connection.ProviderType != DatabaseProviderType.SqlServer);
 
         if (connection is null || string.IsNullOrWhiteSpace(connection.ServerName))
         {

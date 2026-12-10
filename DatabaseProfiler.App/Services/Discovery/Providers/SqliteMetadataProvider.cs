@@ -370,6 +370,19 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Phase 2: Implement trigger discovery
+            return [];
+        }
+        catch (SqliteException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
+
     internal static async Task<SqliteConnection> OpenConnectionAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connection);

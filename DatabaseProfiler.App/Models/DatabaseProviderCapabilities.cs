@@ -11,7 +11,8 @@ public enum DatabaseFeature
     Constraints,
     Reporting,
     ScriptExport,
-    Erd
+    Erd,
+    Triggers
 }
 
 public static class DatabaseProviderCapabilities
@@ -30,7 +31,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.ScriptExport
                 or DatabaseFeature.Relationships
                 or DatabaseFeature.Constraints
-                or DatabaseFeature.Erd,
+                or DatabaseFeature.Erd
+                or DatabaseFeature.Triggers,
             DatabaseProviderType.Oracle => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
@@ -40,7 +42,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Profiling
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
-                or DatabaseFeature.Erd,
+                or DatabaseFeature.Erd
+                or DatabaseFeature.Triggers,
             DatabaseProviderType.MySql => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
@@ -50,7 +53,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Constraints
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
-                or DatabaseFeature.Erd,
+                or DatabaseFeature.Erd
+                or DatabaseFeature.Triggers,
             DatabaseProviderType.Sqlite => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
@@ -59,7 +63,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Relationships
                 or DatabaseFeature.Constraints
                 or DatabaseFeature.ScriptExport
-                or DatabaseFeature.Erd,
+                or DatabaseFeature.Erd
+                or DatabaseFeature.Triggers,
             DatabaseProviderType.MicrosoftAccess => feature is DatabaseFeature.DatabaseListing
                 or DatabaseFeature.TableAndColumnDiscovery
                 or DatabaseFeature.ObjectBrowser
@@ -79,7 +84,8 @@ public static class DatabaseProviderCapabilities
                 or DatabaseFeature.Profiling
                 or DatabaseFeature.Reporting
                 or DatabaseFeature.ScriptExport
-                or DatabaseFeature.Erd,
+                or DatabaseFeature.Erd
+                or DatabaseFeature.Triggers,
             _ => false
         };
     }

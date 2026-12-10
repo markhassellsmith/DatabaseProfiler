@@ -204,6 +204,19 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
         }
     }
 
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Phase 2: Implement trigger discovery
+            return [];
+        }
+        catch (DB2Exception ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
+
     private static async Task<string?> LoadViewScriptAsync(
         DB2Connection sqlConnection,
         string schemaName,

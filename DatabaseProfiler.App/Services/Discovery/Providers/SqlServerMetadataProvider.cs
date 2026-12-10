@@ -148,4 +148,25 @@ public sealed class SqlServerMetadataProvider : IDatabaseMetadataProvider
                 ex);
         }
     }
+
+    public async Task<IReadOnlyList<SchemaTriggerModel>> DiscoverTriggersAsync(ConnectionSessionModel connection, string databaseName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // Note: The actual separation by scope happens in DiscoverObjectBrowserAsync
+            // This method returns all triggers combined for direct access scenarios
+            var (objectLevel, databaseLevel, serverLevel) = await SqlServerObjectAndScriptDiscovery.DiscoverTriggersAsync(connection, databaseName, cancellationToken);
+
+            var allTriggers = new List<SchemaTriggerModel>();
+            allTriggers.AddRange(objectLevel);
+            allTriggers.AddRange(databaseLevel);
+            allTriggers.AddRange(serverLevel);
+
+            return allTriggers;
+        }
+        catch (SqlException ex)
+        {
+            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+        }
+    }
 }
