@@ -126,6 +126,8 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
                 ORDER BY routineschema, routinename
                 """, cancellationToken);
 
+            var objectLevelTriggers = await LoadTriggersAsync(sqlConnection, cancellationToken);
+
             return new SchemaBrowserViewModel
             {
                 ServerName = connection.ServerName,
@@ -139,7 +141,13 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
                 StoredProcedureCount = procedures.Count,
                 StoredProcedures = procedures,
                 UserDefinedTypeCount = 0,
-                UserDefinedTypes = []
+                UserDefinedTypes = [],
+                ObjectLevelTriggerCount = objectLevelTriggers.Count,
+                ObjectLevelTriggers = objectLevelTriggers,
+                DatabaseLevelTriggerCount = 0,
+                DatabaseLevelTriggers = [],
+                ServerLevelTriggerCount = 0,
+                ServerLevelTriggers = []
             };
         }
         catch (DB2Exception ex)
@@ -170,6 +178,11 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
                 || objectKind.Equals("StoredProcedure", StringComparison.OrdinalIgnoreCase))
             {
                 return await LoadRoutineScriptAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
+            }
+
+            if (objectKind.Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+            {
+                return await LoadTriggerScriptAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
             }
 
             return null;
@@ -208,12 +221,13 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
     {
         try
         {
-            // Phase 2: Implement trigger discovery
-            return [];
+            await using var sqlConnection = new DB2Connection(BuildConnectionString(connection, databaseName));
+            await sqlConnection.OpenAsync(cancellationToken);
+            return await LoadTriggersAsync(sqlConnection, cancellationToken);
         }
         catch (DB2Exception ex)
         {
-            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+            throw new DatabaseMetadataProviderException($"Trigger discovery failed: {ex.Message}", ex);
         }
     }
 
@@ -263,6 +277,77 @@ public sealed class Db2MetadataProvider : IDatabaseMetadataProvider
         return string.IsNullOrWhiteSpace(routineDefinition)
             ? null
             : routineDefinition.Trim();
+    }
+
+    private static async Task<IReadOnlyList<SchemaTriggerModel>> LoadTriggersAsync(
+        DB2Connection sqlConnection,
+        CancellationToken cancellationToken)
+    {
+        var triggers = new List<SchemaTriggerModel>();
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT trigschema,
+                   trigname,
+                   tabname,
+                   event,
+                   granularity,
+                   text
+            FROM syscat.triggers
+            WHERE trigschema NOT LIKE 'SYS%'
+            ORDER BY trigschema, tabname, trigname
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var schemaName = (Convert.ToString(reader.GetValue(0)) ?? string.Empty).TrimEnd();
+            var triggerName = (Convert.ToString(reader.GetValue(1)) ?? string.Empty).TrimEnd();
+            var tableName = reader.IsDBNull(2) ? null : (Convert.ToString(reader.GetValue(2)) ?? string.Empty).TrimEnd();
+            var triggerEvent = reader.IsDBNull(3) ? null : (Convert.ToString(reader.GetValue(3)) ?? string.Empty).TrimEnd();
+            var granularity = reader.IsDBNull(4) ? null : (Convert.ToString(reader.GetValue(4)) ?? string.Empty).TrimEnd();
+            var definition = reader.IsDBNull(5) ? null : Convert.ToString(reader.GetValue(5));
+
+            triggers.Add(new SchemaTriggerModel
+            {
+                SchemaName = schemaName,
+                Name = triggerName,
+                TableName = tableName,
+                TriggerEvent = triggerEvent,
+                TriggerLevel = granularity,
+                IsEnabled = true,
+                Definition = definition,
+                TriggerScope = "Object"
+            });
+        }
+
+        return triggers;
+    }
+
+    private static async Task<string?> LoadTriggerScriptAsync(
+        DB2Connection sqlConnection,
+        string schemaName,
+        string triggerName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT text
+            FROM syscat.triggers
+            WHERE trigschema = ?
+              AND trigname = ?
+            FETCH FIRST 1 ROW ONLY
+            """;
+        command.Parameters.Add(new DB2Parameter { Value = schemaName.ToUpperInvariant() });
+        command.Parameters.Add(new DB2Parameter { Value = triggerName.ToUpperInvariant() });
+
+        var triggerDefinition = Convert.ToString(await command.ExecuteScalarAsync(cancellationToken));
+        if (string.IsNullOrWhiteSpace(triggerDefinition))
+        {
+            return null;
+        }
+
+        return triggerDefinition.Trim();
     }
 
     private static async Task<IReadOnlyList<SchemaObjectEntryModel>> LoadObjectEntriesAsync(

@@ -22,6 +22,10 @@ public static class ScriptMigrationReview
         }
 
         var targetName = ScriptDialectTarget.GetDisplayName(sourceProvider, targetOption);
+        var targetProvider = IsAnsi(targetOption)
+            ? (DatabaseProviderType?)null
+            : ScriptDialectTarget.ResolveProvider(sourceProvider, targetOption);
+
         if (objectKind.Equals("Table", StringComparison.OrdinalIgnoreCase))
         {
             notes.Add($"Translated: common table DDL rendered for {targetName}.");
@@ -41,6 +45,14 @@ public static class ScriptMigrationReview
                 notes.Add("Manual review: recognized provider-specific view syntax remains and must be validated against the target.");
             }
 
+            return notes;
+        }
+
+        if (objectKind.Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+        {
+            notes.Add($"Preserved: the Trigger remains {DatabaseProviderCapabilities.GetDisplayName(sourceProvider)} source syntax.");
+            notes.Add(GetTriggerReviewNote(sourceProvider, targetProvider, targetName));
+            notes.Add("Manual review: trigger order, execution timing, row-vs-statement scope, transaction boundaries, and error semantics must be validated in the target platform.");
             return notes;
         }
 
@@ -82,6 +94,31 @@ public static class ScriptMigrationReview
             DatabaseProviderType.MicrosoftAccess => $"Manual review: Access {objectKind} behavior can include VBA, macros, parameter prompts, DAO forms, and report-specific expressions that have no direct SQL equivalent.",
             DatabaseProviderType.Sqlite => $"Manual review: SQLite {objectKind} behavior may rely on triggers, user-defined functions, PRAGMA state, or dynamic typing.",
             _ => $"Manual review: the source {objectKind} requires target-specific migration."
+        };
+    }
+
+    private static string GetTriggerReviewNote(
+        DatabaseProviderType sourceProvider,
+        DatabaseProviderType? targetProvider,
+        string targetName)
+    {
+        if (!targetProvider.HasValue)
+        {
+            return "TRANSLATION REQUIRED: Trigger bodies are provider-specific and are not translated to ANSI SQL.";
+        }
+
+        return (sourceProvider, targetProvider.Value) switch
+        {
+            (DatabaseProviderType.SqlServer, DatabaseProviderType.PostgreSql) =>
+                "PARTIAL TRANSLATION: SQL Server trigger ordering and INSTEAD OF behavior require manual rewrite and ordering validation in PostgreSQL.",
+            (DatabaseProviderType.PostgreSql, DatabaseProviderType.SqlServer) =>
+                "PARTIAL TRANSLATION: PostgreSQL triggers rely on separate trigger functions that must be merged into SQL Server trigger bodies.",
+            (DatabaseProviderType.Oracle, DatabaseProviderType.PostgreSql) =>
+                "TRANSLATION REQUIRED: Oracle trigger features (compound triggers, autonomous transactions, package references) require target-specific redesign.",
+            (DatabaseProviderType.MySql, DatabaseProviderType.SqlServer) =>
+                "TRANSLATION REQUIRED: MySQL trigger syntax, delimiter semantics, and ordering behavior require manual rewrite for SQL Server.",
+            _ =>
+                $"TRANSLATION REQUIRED: Trigger semantics are provider-specific; validate and adapt this trigger for {targetName}."
         };
     }
 

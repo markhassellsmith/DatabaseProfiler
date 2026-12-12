@@ -174,6 +174,13 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
                 """, cancellationToken);
 
             var allProcedures = procedures.Concat(packages).Concat(packageBodies).Distinct(new SchemaObjectEntryModelEqualityComparer()).ToList();
+            var triggers = await LoadTriggersAsync(sqlConnection, cancellationToken);
+            var objectLevelTriggers = triggers
+                .Where(trigger => string.Equals(trigger.TriggerScope, "Object", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            var databaseLevelTriggers = triggers
+                .Where(trigger => string.Equals(trigger.TriggerScope, "Database", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
 
             return new SchemaBrowserViewModel
             {
@@ -188,7 +195,13 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
                 StoredProcedureCount = allProcedures.Count,
                 StoredProcedures = allProcedures,
                 UserDefinedTypeCount = 0,
-                UserDefinedTypes = []
+                UserDefinedTypes = [],
+                ObjectLevelTriggerCount = objectLevelTriggers.Length,
+                ObjectLevelTriggers = objectLevelTriggers,
+                DatabaseLevelTriggerCount = databaseLevelTriggers.Length,
+                DatabaseLevelTriggers = databaseLevelTriggers,
+                ServerLevelTriggerCount = 0,
+                ServerLevelTriggers = []
             };
         }
         catch (OracleException ex)
@@ -291,13 +304,116 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
     {
         try
         {
-            // Phase 2: Implement trigger discovery
-            return [];
+            await using var sqlConnection = new OracleConnection(BuildConnectionString(connection, databaseName));
+            await sqlConnection.OpenAsync(cancellationToken);
+            return await LoadTriggersAsync(sqlConnection, cancellationToken);
         }
         catch (OracleException ex)
         {
-            throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
+            throw new DatabaseMetadataProviderException($"Trigger discovery failed: {FormatOracleMetadataError(ex)}", ex);
         }
+    }
+
+    private static async Task<IReadOnlyList<SchemaTriggerModel>> LoadTriggersAsync(
+        OracleConnection sqlConnection,
+        CancellationToken cancellationToken)
+    {
+        var triggers = new List<SchemaTriggerModel>();
+
+        await using var command = sqlConnection.CreateCommand();
+        command.BindByName = true;
+        command.CommandText = $"""
+            SELECT owner,
+                   trigger_name,
+                   table_name,
+                   triggering_event,
+                   trigger_type,
+                   status,
+                   base_object_type
+            FROM all_triggers
+            WHERE owner NOT IN ({ExcludedSystemOwners})
+            ORDER BY owner, NVL(table_name, trigger_name), trigger_name
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var owner = reader.IsDBNull(0) ? string.Empty : reader.GetString(0);
+            var triggerName = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
+            var tableName = reader.IsDBNull(2) ? null : reader.GetString(2);
+            var triggeringEvent = reader.IsDBNull(3) ? null : reader.GetString(3);
+            var triggerType = reader.IsDBNull(4) ? null : reader.GetString(4);
+            var status = reader.IsDBNull(5) ? null : reader.GetString(5);
+            var baseObjectType = reader.IsDBNull(6) ? null : reader.GetString(6);
+
+            var triggerScope = string.Equals(baseObjectType, "SCHEMA", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(baseObjectType, "DATABASE", StringComparison.OrdinalIgnoreCase)
+                    ? "Database"
+                    : "Object";
+
+            triggers.Add(new SchemaTriggerModel
+            {
+                SchemaName = owner,
+                Name = triggerName,
+                TableName = triggerScope == "Object" ? tableName : null,
+                TriggerEvent = triggeringEvent,
+                TriggerTiming = ResolveOracleTriggerTiming(triggerType),
+                TriggerLevel = ResolveOracleTriggerLevel(triggerType),
+                IsEnabled = !string.Equals(status, "DISABLED", StringComparison.OrdinalIgnoreCase),
+                TriggerScope = triggerScope
+            });
+        }
+
+        return triggers
+            .OrderBy(trigger => trigger.SchemaName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(trigger => trigger.TableName ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(trigger => trigger.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static string? ResolveOracleTriggerTiming(string? triggerType)
+    {
+        if (string.IsNullOrWhiteSpace(triggerType))
+        {
+            return null;
+        }
+
+        if (triggerType.StartsWith("BEFORE", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BEFORE";
+        }
+
+        if (triggerType.StartsWith("AFTER", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AFTER";
+        }
+
+        if (triggerType.StartsWith("INSTEAD OF", StringComparison.OrdinalIgnoreCase))
+        {
+            return "INSTEAD OF";
+        }
+
+        return null;
+    }
+
+    private static string? ResolveOracleTriggerLevel(string? triggerType)
+    {
+        if (string.IsNullOrWhiteSpace(triggerType))
+        {
+            return null;
+        }
+
+        if (triggerType.Contains("EACH ROW", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ROW";
+        }
+
+        if (triggerType.Contains("STATEMENT", StringComparison.OrdinalIgnoreCase))
+        {
+            return "STATEMENT";
+        }
+
+        return null;
     }
 
     private static async Task<string?> LoadObjectScriptAsync(
@@ -358,9 +474,12 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
 
     private static string ResolveMetadataObjectType(string objectType)
     {
-        return objectType.Equals("PACKAGE BODY", StringComparison.OrdinalIgnoreCase)
-            ? "PACKAGE_BODY"
-            : objectType;
+        return objectType.ToUpperInvariant() switch
+        {
+            "PACKAGE BODY" => "PACKAGE_BODY",
+            "TRIGGER" => "TRIGGER",
+            _ => objectType
+        };
     }
 
     private static IReadOnlyList<string> ResolveCandidateObjectTypes(string? objectKind)
@@ -370,6 +489,7 @@ public sealed class OracleMetadataProvider : IDatabaseMetadataProvider
             "VIEW" => ["VIEW"],
             "FUNCTION" => ["FUNCTION"],
             "STOREDPROCEDURE" => ["PROCEDURE", "PACKAGE", "PACKAGE BODY"],
+            "TRIGGER" => ["TRIGGER"],
             _ => []
         };
     }

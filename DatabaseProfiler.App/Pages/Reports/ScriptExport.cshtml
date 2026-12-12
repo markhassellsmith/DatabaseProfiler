@@ -299,6 +299,68 @@
             </div>
             }
 
+            @if (!Model.IsAccessProvider)
+            {
+            <div class="accordion-item">
+                <h2 class="accordion-header" id="script-export-triggers-heading">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#script-export-triggers-collapse" aria-expanded="false" aria-controls="script-export-triggers-collapse">
+                        Triggers (@(Model.Browser.ObjectLevelTriggerCount + Model.Browser.DatabaseLevelTriggerCount + Model.Browser.ServerLevelTriggerCount))
+                    </button>
+                </h2>
+                <div id="script-export-triggers-collapse" class="accordion-collapse collapse" aria-labelledby="script-export-triggers-heading" data-bs-parent="#script-export-accordion">
+                    <div class="accordion-body p-0">
+                        <div class="d-flex justify-content-end gap-2 p-3 border-bottom">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-script-export-toggle-all data-script-export-target="#script-export-triggers-collapse">Select all</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" data-script-export-clear-all data-script-export-target="#script-export-triggers-collapse">Clear all</button>
+                        </div>
+                        @{
+                            var exportTriggers = Model.Browser.ObjectLevelTriggers
+                                .Concat(Model.Browser.DatabaseLevelTriggers)
+                                .Concat(Model.Browser.ServerLevelTriggers)
+                                .OrderBy(item => item.TriggerScope, StringComparer.OrdinalIgnoreCase)
+                                .ThenBy(item => item.SchemaName, StringComparer.OrdinalIgnoreCase)
+                                .ThenBy(item => item.TableName, StringComparer.OrdinalIgnoreCase)
+                                .ThenBy(item => item.Name, StringComparer.OrdinalIgnoreCase)
+                                .ToArray();
+                        }
+                        @if (exportTriggers.Length == 0)
+                        {
+                            <div class="p-3 text-muted">No triggers were found.</div>
+                        }
+                        else
+                        {
+                            <table class="table table-sm table-hover mb-0 align-middle">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 2rem;"></th>
+                                        <th>Scope</th>
+                                        <th>Schema</th>
+                                        <th>Table</th>
+                                        <th>Trigger</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var trigger in exportTriggers)
+                                    {
+                                        var selectionValue = Model.CreateTriggerSelectionValue(trigger);
+                                        <tr>
+                                            <td>
+                                                <input class="form-check-input" type="checkbox" name="SelectedObjectValues" value="@selectionValue" @(Model.IsSelected(selectionValue) ? "checked=\"checked\"" : null) />
+                                            </td>
+                                            <td>@trigger.TriggerScope</td>
+                                            <td>@(string.IsNullOrWhiteSpace(trigger.SchemaName) ? "-" : trigger.SchemaName)</td>
+                                            <td>@(string.IsNullOrWhiteSpace(trigger.TableName) ? "-" : trigger.TableName)</td>
+                                            <td>@(string.IsNullOrWhiteSpace(trigger.TableName) ? trigger.Name : $"{trigger.TableName}.{trigger.Name}")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </div>
+                </div>
+            </div>
+            }
+
             @if (Model.IsAccessProvider)
             {
                 var accessSections = new[]

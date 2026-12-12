@@ -75,6 +75,11 @@ public class ScriptExportModel : PageModel
 
     public string CreateObjectSelectionValue(string objectKind, string schemaName, string objectName) => $"{objectKind}|{schemaName}|{objectName}";
 
+    public string CreateTriggerSelectionValue(SchemaTriggerModel trigger)
+    {
+        return $"Trigger|{trigger.SchemaName}|{trigger.TableName}|{trigger.Name}|{trigger.TriggerScope}";
+    }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken cancellationToken)
     {
         await LoadPageModelAsync(cancellationToken);
@@ -273,6 +278,7 @@ public class ScriptExportModel : PageModel
         var storedProcedures = browser.StoredProcedures.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
         var functions = browser.Functions.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
         var userDefinedTypes = browser.UserDefinedTypes.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
+        var objectLevelTriggers = browser.ObjectLevelTriggers.Where(item => selectedSet.Contains(item.SchemaName)).ToArray();
 
         return new SchemaBrowserViewModel
         {
@@ -287,7 +293,13 @@ public class ScriptExportModel : PageModel
             Functions = functions,
             FunctionCount = functions.Length,
             UserDefinedTypes = userDefinedTypes,
-            UserDefinedTypeCount = userDefinedTypes.Length
+            UserDefinedTypeCount = userDefinedTypes.Length,
+            ObjectLevelTriggers = objectLevelTriggers,
+            ObjectLevelTriggerCount = objectLevelTriggers.Length,
+            DatabaseLevelTriggers = browser.DatabaseLevelTriggers,
+            DatabaseLevelTriggerCount = browser.DatabaseLevelTriggerCount,
+            ServerLevelTriggers = browser.ServerLevelTriggers,
+            ServerLevelTriggerCount = browser.ServerLevelTriggerCount
         };
     }
 

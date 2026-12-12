@@ -308,6 +308,78 @@ public sealed class ScriptExportSelectionTests
         StringAssert.Contains(string.Join("\n", notes), "Partially translated");
     }
 
+    [TestMethod]
+    public void ParseSelectedObjectValues_ParsesTriggerSelectionWithScopeAndParent()
+    {
+        var parser = typeof(ScriptExportService).GetMethod(
+            "ParseSelectedObjectValues",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.IsNotNull(parser);
+
+        var result = ((IEnumerable<object>)parser.Invoke(null, [(IReadOnlyCollection<string>)["Trigger|dbo|Orders|Audit_OrderChanges|Object"]])!)
+            .ToArray();
+
+        Assert.HasCount(1, result);
+
+        var kind = result[0].GetType().GetProperty("Kind")?.GetValue(result[0]) as string;
+        var schemaName = result[0].GetType().GetProperty("SchemaName")?.GetValue(result[0]) as string;
+        var parentName = result[0].GetType().GetProperty("ParentName")?.GetValue(result[0]) as string;
+        var objectName = result[0].GetType().GetProperty("ObjectName")?.GetValue(result[0]) as string;
+        var scope = result[0].GetType().GetProperty("Scope")?.GetValue(result[0]) as string;
+        var kindOrder = (int?)result[0].GetType().GetProperty("KindOrder")?.GetValue(result[0]);
+
+        Assert.AreEqual("Trigger", kind);
+        Assert.AreEqual("dbo", schemaName);
+        Assert.AreEqual("Orders", parentName);
+        Assert.AreEqual("Audit_OrderChanges", objectName);
+        Assert.AreEqual("Object", scope);
+        Assert.AreEqual(55, kindOrder);
+    }
+
+    [TestMethod]
+    public void MigrationReview_TriggerSqlServerToPostgreSqlIncludesProviderHint()
+    {
+        var notes = ScriptMigrationReview.Analyze(
+            DatabaseProviderType.SqlServer,
+            ScriptDialectOption.PostgreSql,
+            "Trigger",
+            "CREATE TRIGGER [dbo].[Audit_OrderChanges] ON [dbo].[Orders] AFTER UPDATE AS BEGIN SELECT 1; END",
+            "source");
+
+        var joined = string.Join("\n", notes);
+        StringAssert.Contains(joined, "Preserved: the Trigger remains SQL Server source syntax.");
+        StringAssert.Contains(joined, "PARTIAL TRANSLATION: SQL Server trigger ordering and INSTEAD OF behavior require manual rewrite and ordering validation in PostgreSQL.");
+        StringAssert.Contains(joined, "Manual review: trigger order, execution timing");
+    }
+
+    [TestMethod]
+    public void MigrationReview_TriggerAnsiTargetIncludesTranslationRequiredHint()
+    {
+        var notes = ScriptMigrationReview.Analyze(
+            DatabaseProviderType.PostgreSql,
+            ScriptDialectOption.AnsiSql,
+            "Trigger",
+            "CREATE TRIGGER audit_orders BEFORE UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION audit_orders();",
+            "source");
+
+        var joined = string.Join("\n", notes);
+        StringAssert.Contains(joined, "TRANSLATION REQUIRED: Trigger bodies are provider-specific and are not translated to ANSI SQL.");
+    }
+
+    [TestMethod]
+    public void MigrationReviewHeader_AddsTriggerDiagnosticsAsComments()
+    {
+        var result = ScriptMigrationReview.AddReviewHeader(
+            DatabaseProviderType.MySql,
+            ScriptDialectOption.SqlServer,
+            "Trigger",
+            "CREATE TRIGGER trg_orders BEFORE UPDATE ON orders FOR EACH ROW SET NEW.updated_at = NOW();",
+            "CREATE TRIGGER trg_orders ...");
+
+        StringAssert.Contains(result, "-- MIGRATION REVIEW: Preserved: the Trigger remains MySQL source syntax.");
+        StringAssert.Contains(result, "-- MIGRATION REVIEW: TRANSLATION REQUIRED: MySQL trigger syntax, delimiter semantics, and ordering behavior require manual rewrite for SQL Server.");
+    }
+
     private static string RenderDataType(object renderingDialect, SchemaColumnModel column)
     {
         var renderer = typeof(ScriptExportService).GetMethod(

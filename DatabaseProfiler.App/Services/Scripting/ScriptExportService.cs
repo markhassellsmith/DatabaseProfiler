@@ -41,7 +41,7 @@ public sealed class ScriptExportService
         }
 
         var selections = ParseSelectedObjectValues(selectedObjectValues)
-            .GroupBy(item => $"{item.Kind}|{item.SchemaName}|{item.ObjectName}", StringComparer.OrdinalIgnoreCase)
+            .GroupBy(item => $"{item.Kind}|{item.SchemaName}|{item.ParentName}|{item.ObjectName}|{item.Scope}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToArray();
         if (selections.Length == 0)
@@ -128,6 +128,7 @@ public sealed class ScriptExportService
             "StoredProcedure" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Stored Procedures", scriptDialect, cancellationToken),
             "Function" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Functions", scriptDialect, cancellationToken),
             "UserDefinedType" => await CreateUserDefinedTypeExportItemAsync(connection, databaseName, browser.UserDefinedTypes, selection, scriptDialect, cancellationToken),
+            "Trigger" => await CreateTriggerExportItemAsync(connection, databaseName, browser, selection, scriptDialect, cancellationToken),
             "Query" => await CreateScriptExportItemAsync(connection, databaseName, browser.Views, selection, "Queries", scriptDialect, cancellationToken),
             "Macro" => await CreateScriptExportItemAsync(connection, databaseName, browser.Functions, selection, "Macros", scriptDialect, cancellationToken),
             "Module" => await CreateScriptExportItemAsync(connection, databaseName, browser.StoredProcedures, selection, "Modules", scriptDialect, cancellationToken),
@@ -248,6 +249,55 @@ public sealed class ScriptExportService
             selection.ObjectName,
             script,
             CreateScriptFilePath("Tables", selection.SchemaName, selection.ObjectName, extension),
+            selection.KindOrder,
+            string.Equals(extension, "sql", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<ScriptExportItem> CreateTriggerExportItemAsync(
+        ConnectionSessionModel connection,
+        string databaseName,
+        SchemaBrowserViewModel browser,
+        ScriptExportSelection selection,
+        ScriptDialectOption scriptDialect,
+        CancellationToken cancellationToken)
+    {
+        var triggers = browser.ObjectLevelTriggers
+            .Concat(browser.DatabaseLevelTriggers)
+            .Concat(browser.ServerLevelTriggers)
+            .ToArray();
+
+        var trigger = triggers.FirstOrDefault(candidate =>
+            string.Equals(candidate.SchemaName ?? string.Empty, selection.SchemaName ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate.TableName ?? string.Empty, selection.ParentName ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate.Name, selection.ObjectName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(candidate.TriggerScope, selection.Scope ?? candidate.TriggerScope, StringComparison.OrdinalIgnoreCase));
+
+        if (trigger is null)
+        {
+            throw new InvalidOperationException($"The selected object '{selection.DisplayName}' could not be resolved.");
+        }
+
+        var script = await _schemaDiscoveryService.DiscoverObjectScriptAsync(
+            connection,
+            databaseName,
+            selection.Kind,
+            selection.SchemaName,
+            selection.ObjectName,
+            scriptDialect,
+            cancellationToken);
+
+        var extension = DetermineScriptFileExtension(connection.ProviderType, selection.Kind);
+        var fileObjectName = string.IsNullOrWhiteSpace(trigger.TableName)
+            ? trigger.Name
+            : $"{trigger.TableName}.{trigger.Name}";
+
+        return new ScriptExportItem(
+            selection.Kind,
+            "Triggers",
+            selection.SchemaName,
+            fileObjectName,
+            script,
+            CreateScriptFilePath("Triggers", selection.SchemaName, fileObjectName, extension),
             selection.KindOrder,
             string.Equals(extension, "sql", StringComparison.OrdinalIgnoreCase));
     }
@@ -885,6 +935,18 @@ public sealed class ScriptExportService
                 continue;
             }
 
+            if (parts[0].Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+            {
+                var triggerParts = value.Split('|', 5, StringSplitOptions.TrimEntries);
+                if (triggerParts.Length != 5)
+                {
+                    throw new InvalidOperationException($"Invalid trigger script selection '{value}'.");
+                }
+
+                yield return new ScriptExportSelection("Trigger", triggerParts[1], triggerParts[3], 55, triggerParts[2], triggerParts[4]);
+                continue;
+            }
+
             if (parts.Length != 3)
             {
                 throw new InvalidOperationException($"Invalid script selection '{value}'.");
@@ -898,6 +960,7 @@ public sealed class ScriptExportService
                 "StoredProcedure" => 30,
                 "Function" => 40,
                 "UserDefinedType" => 50,
+                "Trigger" => 55,
                 "Query" => 60,
                 "Macro" => 70,
                 "Module" => 80,
@@ -910,9 +973,32 @@ public sealed class ScriptExportService
         }
     }
 
-    private sealed record ScriptExportSelection(string Kind, string SchemaName, string ObjectName, int KindOrder)
+    private sealed record ScriptExportSelection(
+        string Kind,
+        string SchemaName,
+        string ObjectName,
+        int KindOrder,
+        string? ParentName = null,
+        string? Scope = null)
     {
-        public string DisplayName => string.IsNullOrWhiteSpace(SchemaName) ? ObjectName : $"{SchemaName}.{ObjectName}";
+        public string DisplayName
+        {
+            get
+            {
+                if (Kind.Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+                {
+                    var triggerObjectName = string.IsNullOrWhiteSpace(ParentName)
+                        ? ObjectName
+                        : $"{ParentName}.{ObjectName}";
+
+                    return string.IsNullOrWhiteSpace(SchemaName)
+                        ? triggerObjectName
+                        : $"{SchemaName}.{triggerObjectName}";
+                }
+
+                return string.IsNullOrWhiteSpace(SchemaName) ? ObjectName : $"{SchemaName}.{ObjectName}";
+            }
+        }
     }
 
     private sealed record ScriptExportItem(

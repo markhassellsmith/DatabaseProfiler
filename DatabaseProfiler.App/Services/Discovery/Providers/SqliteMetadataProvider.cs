@@ -147,7 +147,7 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
         {
             await using var sqliteConnection = await OpenConnectionAsync(connection, cancellationToken);
             var views = await LoadObjectEntriesAsync(sqliteConnection, "view", cancellationToken);
-            var triggers = await LoadObjectEntriesAsync(sqliteConnection, "trigger", cancellationToken);
+            var objectLevelTriggers = await LoadTriggersAsync(sqliteConnection, cancellationToken);
 
             return new SchemaBrowserViewModel
             {
@@ -162,7 +162,13 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
                 StoredProcedureCount = 0,
                 StoredProcedures = [],
                 UserDefinedTypeCount = 0,
-                UserDefinedTypes = []
+                UserDefinedTypes = [],
+                ObjectLevelTriggerCount = objectLevelTriggers.Count,
+                ObjectLevelTriggers = objectLevelTriggers,
+                DatabaseLevelTriggerCount = 0,
+                DatabaseLevelTriggers = [],
+                ServerLevelTriggerCount = 0,
+                ServerLevelTriggers = []
             };
         }
         catch (SqliteException ex)
@@ -374,13 +380,88 @@ public sealed class SqliteMetadataProvider : IDatabaseMetadataProvider
     {
         try
         {
-            // Phase 2: Implement trigger discovery
-            return [];
+            await using var sqliteConnection = await OpenConnectionAsync(connection, cancellationToken);
+            return await LoadTriggersAsync(sqliteConnection, cancellationToken);
         }
         catch (SqliteException ex)
         {
             throw new DatabaseMetadataProviderException("Trigger discovery failed.", ex);
         }
+    }
+
+    private static async Task<IReadOnlyList<SchemaTriggerModel>> LoadTriggersAsync(
+        SqliteConnection sqliteConnection,
+        CancellationToken cancellationToken)
+    {
+        var triggers = new List<SchemaTriggerModel>();
+
+        await using var command = sqliteConnection.CreateCommand();
+        command.CommandText = """
+            SELECT name, tbl_name, sql
+            FROM sqlite_schema
+            WHERE type = 'trigger'
+              AND name NOT LIKE 'sqlite_%'
+            ORDER BY name COLLATE NOCASE;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            var triggerName = reader.GetString(0);
+            var tableName = reader.IsDBNull(1) ? null : reader.GetString(1);
+            var definition = reader.IsDBNull(2) ? null : reader.GetString(2);
+
+            triggers.Add(new SchemaTriggerModel
+            {
+                SchemaName = string.Empty,
+                Name = triggerName,
+                TableName = tableName,
+                TriggerEvent = ExtractSqliteTriggerEvents(definition),
+                TriggerTiming = ExtractSqliteTriggerTiming(definition),
+                TriggerLevel = "ROW",
+                IsEnabled = true,
+                Definition = definition,
+                TriggerScope = "Object"
+            });
+        }
+
+        return triggers;
+    }
+
+    private static string? ExtractSqliteTriggerTiming(string? triggerSql)
+    {
+        if (string.IsNullOrWhiteSpace(triggerSql))
+        {
+            return null;
+        }
+
+        var timingMatch = Regex.Match(triggerSql, @"\b(BEFORE|AFTER|INSTEAD\s+OF)\b", RegexOptions.IgnoreCase);
+        if (!timingMatch.Success)
+        {
+            return null;
+        }
+
+        return timingMatch.Groups[1].Value.ToUpperInvariant().Replace("  ", " ", StringComparison.Ordinal);
+    }
+
+    private static string? ExtractSqliteTriggerEvents(string? triggerSql)
+    {
+        if (string.IsNullOrWhiteSpace(triggerSql))
+        {
+            return null;
+        }
+
+        var eventMatches = Regex.Matches(triggerSql, @"\b(INSERT|UPDATE|DELETE)\b", RegexOptions.IgnoreCase);
+        if (eventMatches.Count == 0)
+        {
+            return null;
+        }
+
+        var orderedEvents = new[] { "INSERT", "UPDATE", "DELETE" }
+            .Where(eventName => eventMatches.Any(match => string.Equals(match.Value, eventName, StringComparison.OrdinalIgnoreCase)))
+            .ToArray();
+
+        return orderedEvents.Length == 0 ? null : string.Join(", ", orderedEvents);
     }
 
     internal static async Task<SqliteConnection> OpenConnectionAsync(ConnectionSessionModel connection, CancellationToken cancellationToken)

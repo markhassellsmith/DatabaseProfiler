@@ -120,6 +120,8 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
                 ORDER BY routine_schema, routine_name;
                 """, cancellationToken);
 
+            var objectLevelTriggers = await LoadTriggersAsync(sqlConnection, cancellationToken);
+
             return new SchemaBrowserViewModel
             {
                 ServerName = connection.ServerName,
@@ -133,7 +135,13 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
                 StoredProcedureCount = procedures.Count,
                 StoredProcedures = procedures,
                 UserDefinedTypeCount = 0,
-                UserDefinedTypes = []
+                UserDefinedTypes = [],
+                ObjectLevelTriggerCount = objectLevelTriggers.Count,
+                ObjectLevelTriggers = objectLevelTriggers,
+                DatabaseLevelTriggerCount = 0,
+                DatabaseLevelTriggers = [],
+                ServerLevelTriggerCount = 0,
+                ServerLevelTriggers = []
             };
         }
         catch (MySqlException ex)
@@ -168,6 +176,11 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
             if (objectKind.Equals("StoredProcedure", StringComparison.OrdinalIgnoreCase))
             {
                 return await LoadRoutineScriptAsync(sqlConnection, objectSchemaName, objectName, "PROCEDURE", cancellationToken);
+            }
+
+            if (objectKind.Equals("Trigger", StringComparison.OrdinalIgnoreCase))
+            {
+                return await LoadTriggerScriptAsync(sqlConnection, objectSchemaName, objectName, cancellationToken);
             }
 
             return null;
@@ -206,8 +219,9 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
     {
         try
         {
-            // Phase 2: Implement trigger discovery
-            return [];
+            await using var sqlConnection = new MySqlConnection(BuildConnectionString(connection, databaseName));
+            await sqlConnection.OpenAsync(cancellationToken);
+            return await LoadTriggersAsync(sqlConnection, cancellationToken);
         }
         catch (MySqlException ex)
         {
@@ -260,6 +274,73 @@ public sealed class MySqlMetadataProvider : IDatabaseMetadataProvider
         {
             var fieldName = reader.GetName(index);
             if (fieldName.StartsWith("Create ", StringComparison.OrdinalIgnoreCase) && !reader.IsDBNull(index))
+            {
+                return reader.GetString(index);
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<IReadOnlyList<SchemaTriggerModel>> LoadTriggersAsync(
+        MySqlConnection sqlConnection,
+        CancellationToken cancellationToken)
+    {
+        var triggers = new List<SchemaTriggerModel>();
+
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = """
+            SELECT trigger_schema,
+                   event_object_table,
+                   trigger_name,
+                   event_manipulation,
+                   action_timing,
+                   action_orientation
+            FROM information_schema.triggers
+            WHERE trigger_schema = DATABASE()
+            ORDER BY trigger_schema, event_object_table, trigger_name;
+            """;
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            triggers.Add(new SchemaTriggerModel
+            {
+                SchemaName = reader.GetString(0),
+                TableName = reader.GetString(1),
+                Name = reader.GetString(2),
+                TriggerEvent = reader.GetString(3),
+                TriggerTiming = reader.GetString(4),
+                TriggerLevel = reader.IsDBNull(5) ? null : reader.GetString(5),
+                IsEnabled = true,
+                TriggerScope = "Object"
+            });
+        }
+
+        return triggers;
+    }
+
+    private static async Task<string?> LoadTriggerScriptAsync(
+        MySqlConnection sqlConnection,
+        string schemaName,
+        string triggerName,
+        CancellationToken cancellationToken)
+    {
+        await using var command = sqlConnection.CreateCommand();
+        command.CommandText = $"SHOW CREATE TRIGGER {QuoteIdentifier(schemaName)}.{QuoteIdentifier(triggerName)};";
+
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        for (var index = 0; index < reader.FieldCount; index++)
+        {
+            var fieldName = reader.GetName(index);
+            if ((fieldName.Equals("SQL Original Statement", StringComparison.OrdinalIgnoreCase)
+                || fieldName.Equals("Create Trigger", StringComparison.OrdinalIgnoreCase))
+                && !reader.IsDBNull(index))
             {
                 return reader.GetString(index);
             }
