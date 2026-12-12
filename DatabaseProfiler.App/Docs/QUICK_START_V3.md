@@ -82,9 +82,8 @@ Location: `appsettings.json` → `TableReports` → `Profiling`
 - 👍 Deploy the stored procedure later when you're ready for better performance
 - 👍 Test on development databases without the SP, use it in production with the SP
 
-## 📖 Full Documentation
+## Full Documentation
 
-- **Technical Details:** `V3_IMPLEMENTATION_NOTES.md`
 - **Deployment Options:** `DEPLOYMENT_GUIDE.md`
 - **Source Code:** `usp_ProfileTable_v3_OPTIMIZED.sql`
 

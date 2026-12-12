@@ -266,7 +266,7 @@ After successful deployment:
 
 For questions or issues:
 
-1. Check the `V3_IMPLEMENTATION_NOTES.md` for technical details
+1. Review the deployment steps above
 2. Review the stored procedure comments in `usp_ProfileTable_v3_OPTIMIZED.sql`
 3. Verify configuration in `appsettings.json`
 4. Test fallback behavior by temporarily renaming the procedure

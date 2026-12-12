@@ -197,9 +197,9 @@ public class DatabaseScriptPreferences
 
 ### 6. Implementation Strategy by Provider
 
-#### SQLite (Phase 1 - New)
+#### SQLite
 ✅ **ANSI SQL Standard:**
-- MapToStandardType() method (documented in SQLITE_IMPLEMENTATION_PLAN.md)
+- The provider maps common SQL types conservatively for portable output.
 - Generated for immediate use
 - Comments included for platform adaptations
 
@@ -383,7 +383,6 @@ public class DatabaseScriptPreferences
 
 ## Related Documentation
 
-- [SQLITE_IMPLEMENTATION_PLAN.md](./SQLITE_IMPLEMENTATION_PLAN.md) - SQLite provider implementation
 - [MULTI_DATABASE_STRATEGY.md](./MULTI_DATABASE_STRATEGY.md) - Multi-database provider strategy
-- [Platform Adaptation Guide](./SQLITE_IMPLEMENTATION_PLAN.md#platform-adaptation-guide) - SQL adaptation for target platforms
+- [Main feature guide](../README.md#schema-and-object-exploration) - Supported object and provider behavior
 

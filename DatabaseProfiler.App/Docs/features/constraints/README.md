@@ -10,65 +10,14 @@ The Constraints feature provides users with:
 - **Reporting** - Excel export of discovered constraints
 - **Provider Support** - Full support for Oracle, SQL Server, PostgreSQL, MySQL, Db2, and MicrosoftAccess
 
-## Documentation Files
+## Feature Guide
 
-### 1. **UI-PRESENTATION-PLAN.md**
-**Purpose**: Comprehensive UI/UX design and architecture decisions
+The Constraints browser is available at `/Constraints` and follows the same navigation and schema-selection workflow as Relationships. It provides a searchable, provider-aware view of constraint metadata and exports constraint reports through the Reports menu.
 
-**Contents**:
-- UI layout design with mockups
-- Primary location: `/Constraints` page (mirrors Relationships pattern)
-- Secondary locations: Schema Object Browser, ERD annotations, Column Browser, Reports
-- Detailed feature specifications
-- Navigation integration strategy
-- Implementation architecture and file structure
-- Database feature flag requirements
-- Workflow and user flow
-- Implementation sequence and phases
-- Success criteria
-
-**Key Decision**: The Constraints browser is a new page at `/Constraints` that mirrors the existing `/Relationships` page pattern for consistency and familiarity.
-
-### 2. **ORACLE-DISCOVERY-SUMMARY.md**
-**Purpose**: Technical implementation details for constraint discovery
-
-**Contents**:
-- What was delivered (5 constraint types discovered)
-- Complete metadata captured per constraint type
-- Architecture and design decisions explained
-- SQL discovery queries for each constraint type
-- Code quality metrics (all 86 tests passing)
-- Usage examples
-- Testing strategy
-- Design rationale for key decisions:
-  - Why separate from FK relationships
-  - Why static discovery service
-  - Display-ready properties
-  - Comma-separated columns for multi-column constraints
-  - Synthetic NOT NULL constraints
-- Performance characteristics
-- Troubleshooting guide
-- Future enhancement opportunities
-
-**Key Decision**: Each database provider has its own `*ConstraintDiscovery` service class following the static service pattern already established in the codebase.
-
-### 3. **IMPLEMENTATION-CHECKPOINT.md**
-**Purpose**: Status snapshot of completed work
-
-**Contents**:
-- Specific files created and modified
-- UI features implemented
-- Code architecture patterns
-- Error handling approach
-- Navigation integration details
-- Constraint type coverage by display
-- JavaScript features (filtering, synchronized scrolling)
-- Build and test status (all 86 tests passing)
-- User experience flow
-- Known limitations per provider
-- Next steps for enhanced features
-
-**Key Decision**: The UI uses Bootstrap styling, real-time search filtering, and synchronized horizontal scrollbars for professional presentation.
+Implementation notes:
+- Provider discovery is implemented behind `IDatabaseMetadataProvider.DiscoverConstraintsAsync()`.
+- Constraint data is aggregated in `ConstraintBrowserViewModel` for the Razor page.
+- Primary and foreign keys remain available in relationship-oriented features; Constraints is the broader constraint audit view.
 
 ## Implementation Status
 
@@ -168,7 +117,6 @@ Models
 - **Strength**: Complete metadata including check conditions
 - **Limitation**: `search_condition` column is LONG datatype (not CAST-able)
   - Workaround: Accept that CHECK conditions may not be fully queryable
-- **Implementation**: See ORACLE-DISCOVERY-SUMMARY.md for detailed SQL
 
 ### SQL Server
 - **Strength**: Comprehensive constraint metadata
@@ -243,15 +191,13 @@ User clicks "Export to Excel" → OnPostExportAsync handler → ConstraintReport
 - **Test Files**: `DatabaseProfiler.Tests/*ConstraintDiscoveryTests.cs`
 - **Source Files**: `DatabaseProfiler.App/Services/Discovery/Providers/*ConstraintDiscovery.cs`
 
-## Questions or Issues?
+## References
 
-Refer to the specific documentation files:
-- **"How should the UI look?"** → UI-PRESENTATION-PLAN.md
-- **"How does Oracle constraint discovery work?"** → ORACLE-DISCOVERY-SUMMARY.md
-- **"What was actually implemented?"** → IMPLEMENTATION-CHECKPOINT.md
-- **"Why was X designed that way?"** → Design Decisions section in relevant doc
+- Main application documentation: [root README](../../../../README.md)
+- Constraint source: `DatabaseProfiler.App/Services/Discovery/Providers/*ConstraintDiscovery.cs`
+- Constraint page: `DatabaseProfiler.App/Pages/Constraints/Index.cshtml`
+- Constraint tests: `DatabaseProfiler.Tests/*Constraint*Tests.cs`
 
 ---
 
-**Last Updated**: 2026-12-06  
-**Status**: Phase 1 & 2 complete, Phase 3 planned
+**Last Updated**: 2026-12-12

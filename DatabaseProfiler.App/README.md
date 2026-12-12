@@ -23,10 +23,10 @@ Connect to SQL Server, PostgreSQL, Oracle, MySQL, IBM Db2, Microsoft Access, or 
 
 ## Schema and object exploration
 
-Browse databases and schemas, inspect tables and columns, and see available views, functions, and stored procedure definitions. Schema filters help focus on selected areas of a database.
+Browse databases and schemas, inspect tables and columns, and see available views, functions, stored procedure definitions, and triggers. Trigger presentation is scope-aware where supported (object-level, database-level, and server-level) so provider-specific trigger models are shown clearly in the Object Browser. Schema filters help focus on selected areas of a database.
 ![Object browser for selecting tables, views, functions, stored procs, etc.](Docs/screenshots/feature-object-browser.png)
 
-After clicking on the Production.Product table in the Object Browser's list of tables, we navigate to the Column browser to see the definitions, as shown below.
+From the Object Browser, select any table to open the Column Browser and inspect column definitions, data types, and key metadata.
 ![Column browser for viewing columns, data types, keys.](Docs/screenshots/feature-column-browser.png)
 
 
@@ -52,7 +52,7 @@ Choose tables and relationship types to build an interactive ERD. Arrange and sa
 
 Create Excel reports for tables, relationships, and constraints, or package selected object scripts in a ZIP file. Long-running table reports run in the background with progress tracking.
 
-Script packages include one file per selected object, a combined script, a manifest, and a migration review report. Source and target dialects are identified in the generated output.
+Script packages include one file per selected object (including triggers), a combined script, a manifest, and a migration review report. Trigger selections from supported providers are exported as non-empty trigger script files under the ZIP package and included in combined output ordering. Source and target dialects are identified in the generated output.
 
 ![Report selection and generated Excel workbook](Docs/screenshots/feature-reports.png)
 
