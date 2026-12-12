@@ -134,6 +134,12 @@ public class ContextBreadcrumbViewModel
                 "Function" => "Function",
                 "StoredProcedure" => "Stored Procedure",
                 "UserDefinedType" => "User-Defined Type",
+                "Trigger" => "Trigger",
+                "Query" => "Query",
+                "Macro" => "Macro",
+                "Module" => "Module",
+                "Form" => "Form",
+                "Report" => "Report",
                 _ => "Object"
             };
         }

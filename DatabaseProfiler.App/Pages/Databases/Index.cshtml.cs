@@ -81,7 +81,7 @@ public class IndexModel : PageModel
                 connection.SelectedSchemaScope,
                 selectionWasSubmitted: false).ToArray()
             : AvailableSchemas.ToArray();
-        BuildSchemaSelection(connection.ProviderType);
+        BuildSchemaSelection(connection.ProviderType, forceExpanded: !connection.SchemaScopeIsInitialized);
         StatusMessage = "Choose one or more schemas, then apply the selection to continue.";
     }
 
@@ -130,7 +130,7 @@ public class IndexModel : PageModel
                 connection.SelectedSchemaScope,
                 selectionWasSubmitted: false).ToArray()
             : AvailableSchemas.ToArray();
-        BuildSchemaSelection(connection.ProviderType);
+        BuildSchemaSelection(connection.ProviderType, forceExpanded: !connection.SchemaScopeIsInitialized);
         StatusMessage = "Choose one or more schemas, then apply the selection to continue.";
         return Page();
     }
@@ -156,7 +156,7 @@ public class IndexModel : PageModel
             if (!schemasLoaded)
             {
                 ShowSchemaSelection = true;
-                BuildSchemaSelection(connection.ProviderType);
+                BuildSchemaSelection(connection.ProviderType, forceExpanded: true);
                 return Page();
             }
 
@@ -270,7 +270,7 @@ public class IndexModel : PageModel
         }
     }
 
-    private void BuildSchemaSelection(DatabaseProviderType providerType)
+    private void BuildSchemaSelection(DatabaseProviderType providerType, bool forceExpanded = false)
     {
         SchemaSelection = new SchemaSelectionViewModel
         {
@@ -278,7 +278,8 @@ public class IndexModel : PageModel
             AvailableSchemas = AvailableSchemas,
             SelectedSchemas = SelectedSchemas.Length == 0 ? AvailableSchemas : SelectedSchemas,
             ControlId = "database-schema-selection",
-            ApplyButtonText = "View objects"
+            ApplyButtonText = "View objects",
+            ForceExpanded = forceExpanded
         };
     }
 }

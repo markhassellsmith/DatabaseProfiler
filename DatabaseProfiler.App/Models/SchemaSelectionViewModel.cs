@@ -22,6 +22,8 @@ public sealed class SchemaSelectionViewModel
 
     public bool AllowEmptySelection { get; init; }
 
+    public bool ForceExpanded { get; init; }
+
     public bool SupportsSchemaSelection => DatabaseProviderCapabilities.SupportsObjectSchemas(ProviderType);
 
     public bool IsVisible => SupportsSchemaSelection && AvailableSchemas.Count > 0;

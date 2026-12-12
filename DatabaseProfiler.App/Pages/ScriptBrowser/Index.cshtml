@@ -57,13 +57,13 @@
     }
 </div>
 
-@if (Model.ViewModel.ScriptLines.Count == 0)
+@if (Model.ViewModel.ScriptLines.Count == 0 && Model.HasObjectSelectionRequest)
 {
     <div class="alert alert-warning" role="alert">
         The CREATE script could not be displayed for this object.
     </div>
 }
-else
+else if (Model.ViewModel.ScriptLines.Count > 0)
 {
     <div class="card shadow-sm script-browser-card">
         <div class="card-header d-flex justify-content-between align-items-center">

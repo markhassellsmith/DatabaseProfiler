@@ -48,6 +48,11 @@ public class IndexModel : PageModel
 
     public bool RequiresObjectSchema { get; private set; }
 
+    public bool HasObjectSelectionRequest =>
+        !string.IsNullOrWhiteSpace(SelectedObjectKind)
+        && !string.IsNullOrWhiteSpace(SelectedObjectName)
+        && (!RequiresObjectSchema || !string.IsNullOrWhiteSpace(SelectedObjectSchemaName));
+
     public bool SupportsSummary => IsAccessProvider
         && (string.Equals(SelectedObjectKind, "Form", StringComparison.OrdinalIgnoreCase)
             || string.Equals(SelectedObjectKind, "Report", StringComparison.OrdinalIgnoreCase));

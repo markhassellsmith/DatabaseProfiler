@@ -48,10 +48,11 @@
       const collapsibleParts = Array.from(selection.querySelectorAll('[data-schema-selection-content]'))
         .filter((part) => part instanceof HTMLElement);
       const allowEmpty = selection.dataset.schemaAllowEmpty === 'true';
+      const forceExpanded = selection.dataset.schemaForceExpanded === 'true';
       const collapseKey = `dp.erd.schemaCollapsed:${selection.dataset.schemaCollapseKey || selection.id}`;
       let collapsed = false;
       try {
-        collapsed = window.sessionStorage.getItem(collapseKey) === 'true';
+        collapsed = forceExpanded ? false : window.sessionStorage.getItem(collapseKey) === 'true';
       } catch {
         collapsed = false;
       }
