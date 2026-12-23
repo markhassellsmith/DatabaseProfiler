@@ -1,9 +1,10 @@
 using DatabaseProfiler.App.Services.Connections;
 using DatabaseProfiler.App.Services.Discovery.Providers;
 using DatabaseProfiler.App.Services.Reporting;
-using DatabaseProfiler.App.Services.Settings;
 using DatabaseProfiler.App.Services.Scripting;
+using DatabaseProfiler.App.Services.Settings;
 using Microsoft.AspNetCore.DataProtection;
+using System.Diagnostics;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -97,5 +98,18 @@ app.UseAuthorization();
 app.MapStaticAssets();
 app.MapRazorPages()
    .WithStaticAssets();
+
+// Launch browser only when explicitly requested for desktop use
+if (args.Contains("--desktop"))
+{
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "http://localhost:5000",
+            UseShellExecute = true
+        });
+    });
+}
 
 app.Run();

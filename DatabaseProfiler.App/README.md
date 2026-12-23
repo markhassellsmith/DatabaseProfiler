@@ -84,6 +84,16 @@ dotnet run --project DatabaseProfiler.App/DatabaseProfiler.App.csproj
 
 Open the local URL printed by `dotnet run`. Connections can be configured in the app; the optional SQL Server profiling procedure and deployment notes are in [Docs](Docs/).
 
+## Publish a standalone Windows build
+
+The `FolderProfile1` publish profile creates a self-contained Windows x64 application. It includes the .NET runtime, so the target computer does not need the .NET SDK or runtime installed.
+
+```powershell
+dotnet publish .\DatabaseProfiler.App\DatabaseProfiler.App.csproj -c Release -p:PublishProfile=FolderProfile1
+```
+
+The output is written to `DatabaseProfiler.App/bin/Release/net10.0/publish-desktop-standalone`. Run `LaunchDatabaseProfiler.cmd` from that folder; it starts the local web server and opens `http://localhost:5000` in the default browser. Keep the entire folder together because ASP.NET static assets and the native IBM Db2 client files cannot be bundled into the single executable.
+
 ## Documentation
 
 - [Deployment guide](Docs/DEPLOYMENT_GUIDE.md)
